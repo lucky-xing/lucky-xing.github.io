@@ -142,3 +142,5 @@
 
 
 - 2026-11-28：盘前补刊，三股条件观察，零主动交易。https://lucky-xing.github.io/finance/daily/2026-11-28.html
+
+- 2026-11-29：周报与下周展望，三股连续第2期观察，零主动交易。https://lucky-xing.github.io/finance/daily/2026-11-29.html

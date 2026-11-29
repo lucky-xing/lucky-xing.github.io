@@ -1,0 +1,227 @@
+[
+  {
+    "symbol": "sh000001",
+    "source_file": "reports\\2026\\2026-11-28-sh000001-fallback.json",
+    "base_date": "2026-11-20",
+    "base_close": 3533.79,
+    "end_date": "2026-11-27",
+    "end_close": 3606.49,
+    "weekly_pct": 2.0572812759105608
+  },
+  {
+    "symbol": "sh600030",
+    "source_file": "reports\\2026\\2026-11-28-sh600030-fallback.json",
+    "base_date": "2026-11-20",
+    "base_close": 25.39,
+    "end_date": "2026-11-27",
+    "end_close": 26.19,
+    "weekly_pct": 3.150846790074846
+  },
+  {
+    "symbol": "sh600036",
+    "source_file": "reports\\2026\\2026-11-28-sh600036-fallback.json",
+    "base_date": "2026-11-20",
+    "base_close": 44.0,
+    "end_date": "2026-11-27",
+    "end_close": 42.58,
+    "weekly_pct": -3.227272727272734
+  },
+  {
+    "symbol": "sh600276",
+    "source_file": "reports\\2026\\2026-11-28-sh600276-fallback.json",
+    "base_date": "2026-11-20",
+    "base_close": 47.0,
+    "end_date": "2026-11-27",
+    "end_close": 48.87,
+    "weekly_pct": 3.9787234042553132
+  },
+  {
+    "symbol": "sh600487",
+    "source_file": "reports\\2026\\2026-11-28-sh600487-fallback.json",
+    "base_date": "2026-11-20",
+    "base_close": 36.01,
+    "end_date": "2026-11-27",
+    "end_close": 38.13,
+    "weekly_pct": 5.887253540683157
+  },
+  {
+    "symbol": "sh600519",
+    "source_file": "reports\\2026\\2026-11-28-sh600519-fallback.json",
+    "base_date": "2026-11-20",
+    "base_close": 1485.75,
+    "end_date": "2026-11-27",
+    "end_close": 1472.36,
+    "weekly_pct": -0.9012283358573181
+  },
+  {
+    "symbol": "sh600887",
+    "source_file": "reports\\2026\\2026-11-28-sh600887-fallback.json",
+    "base_date": "2026-11-20",
+    "base_close": 33.35,
+    "end_date": "2026-11-27",
+    "end_close": 32.63,
+    "weekly_pct": -2.158920539730136
+  },
+  {
+    "symbol": "sh600938",
+    "source_file": "reports\\2026\\2026-11-28-sh600938-fallback.json",
+    "base_date": "2026-11-20",
+    "base_close": 30.29,
+    "end_date": "2026-11-27",
+    "end_close": 30.97,
+    "weekly_pct": 2.2449653350940846
+  },
+  {
+    "symbol": "sh601288",
+    "source_file": "reports\\2026\\2026-11-28-sh601288-fallback.json",
+    "base_date": "2026-11-20",
+    "base_close": 7.77,
+    "end_date": "2026-11-27",
+    "end_close": 7.86,
+    "weekly_pct": 1.1583011583011782
+  },
+  {
+    "symbol": "sh601398",
+    "source_file": "reports\\2026\\2026-11-28-sh601398-fallback.json",
+    "base_date": "2026-11-20",
+    "base_close": 9.4,
+    "end_date": "2026-11-27",
+    "end_close": 9.1,
+    "weekly_pct": -3.191489361702138
+  },
+  {
+    "symbol": "sh601857",
+    "source_file": "reports\\2026\\2026-11-28-sh601857-fallback.json",
+    "base_date": "2026-11-20",
+    "base_close": 13.22,
+    "end_date": "2026-11-27",
+    "end_close": 12.51,
+    "weekly_pct": -5.3706505295007645
+  },
+  {
+    "symbol": "sh601869",
+    "source_file": "reports\\2026\\2026-11-28-sh601869-fallback.json",
+    "base_date": "2026-11-20",
+    "base_close": 203.9,
+    "end_date": "2026-11-27",
+    "end_close": 221.44,
+    "weekly_pct": 8.602256007846986
+  },
+  {
+    "symbol": "sh601995",
+    "source_file": "reports\\2026\\2026-11-28-sh601995-fallback.json",
+    "base_date": "2026-11-20",
+    "base_close": 27.06,
+    "end_date": "2026-11-27",
+    "end_close": 26.57,
+    "weekly_pct": -1.8107908351810753
+  },
+  {
+    "symbol": "sh603019",
+    "source_file": "reports\\2026\\2026-11-28-sh603019-fallback.json",
+    "base_date": "2026-11-20",
+    "base_close": 73.09,
+    "end_date": "2026-11-27",
+    "end_close": 76.05,
+    "weekly_pct": 4.049801614447923
+  },
+  {
+    "symbol": "sz000636",
+    "source_file": "reports\\2026\\2026-11-28-sz000636-fallback.json",
+    "base_date": "2026-11-20",
+    "base_close": 26.35,
+    "end_date": "2026-11-27",
+    "end_close": 29.57,
+    "weekly_pct": 12.220113851992398
+  },
+  {
+    "symbol": "sz000776",
+    "source_file": "reports\\2026\\2026-11-28-sz000776-fallback.json",
+    "base_date": "2026-11-20",
+    "base_close": 18.46,
+    "end_date": "2026-11-27",
+    "end_close": 19.29,
+    "weekly_pct": 4.4962080173347685
+  },
+  {
+    "symbol": "sz000823",
+    "source_file": "reports\\2026\\2026-11-28-sz000823-fallback.json",
+    "base_date": "2026-11-20",
+    "base_close": 18.51,
+    "end_date": "2026-11-27",
+    "end_close": 22.56,
+    "weekly_pct": 21.8800648298217
+  },
+  {
+    "symbol": "sz000858",
+    "source_file": "reports\\2026\\2026-11-28-sz000858-fallback.json",
+    "base_date": "2026-11-20",
+    "base_close": 72.55,
+    "end_date": "2026-11-27",
+    "end_close": 72.55,
+    "weekly_pct": 0.0
+  },
+  {
+    "symbol": "sz001309",
+    "source_file": "reports\\2026\\2026-11-28-sz001309-fallback.json",
+    "base_date": "2026-11-20",
+    "base_close": 170.24,
+    "end_date": "2026-11-27",
+    "end_close": 173.43,
+    "weekly_pct": 1.8738251879699241
+  },
+  {
+    "symbol": "sz002050",
+    "source_file": "reports\\2026\\2026-11-28-sz002050-fallback.json",
+    "base_date": "2026-11-20",
+    "base_close": 31.4,
+    "end_date": "2026-11-27",
+    "end_close": 33.48,
+    "weekly_pct": 6.6242038216560495
+  },
+  {
+    "symbol": "sz002384",
+    "source_file": "reports\\2026\\2026-11-28-sz002384-fallback.json",
+    "base_date": "2026-11-20",
+    "base_close": 67.6,
+    "end_date": "2026-11-27",
+    "end_close": 79.77,
+    "weekly_pct": 18.002958579881657
+  },
+  {
+    "symbol": "sz002463",
+    "source_file": "reports\\2026\\2026-11-28-sz002463-fallback.json",
+    "base_date": "2026-11-20",
+    "base_close": 80.32,
+    "end_date": "2026-11-27",
+    "end_close": 89.2,
+    "weekly_pct": 11.055776892430291
+  },
+  {
+    "symbol": "sz002636",
+    "source_file": "reports\\2026\\2026-11-28-sz002636-fallback.json",
+    "base_date": "2026-11-20",
+    "base_close": 50.88,
+    "end_date": "2026-11-27",
+    "end_close": 51.46,
+    "weekly_pct": 1.139937106918243
+  },
+  {
+    "symbol": "sz399001",
+    "source_file": "reports\\2026\\2026-11-28-sz399001-fallback.json",
+    "base_date": "2026-11-20",
+    "base_close": 10256.39,
+    "end_date": "2026-11-27",
+    "end_close": 10814.02,
+    "weekly_pct": 5.4369032378839055
+  },
+  {
+    "symbol": "sz399006",
+    "source_file": "reports\\2026\\2026-11-28-sz399006-fallback.json",
+    "base_date": "2026-11-20",
+    "base_close": 2212.13,
+    "end_date": "2026-11-27",
+    "end_close": 2443.96,
+    "weekly_pct": 10.47994466871296
+  }
+]
