@@ -1,5 +1,6 @@
 # 行业和板块分析
 
+- [国产半导体产业链深度研究](china-semiconductor-2026-11.html) — 2026-11-30
 - [港股通非银板块深度研究](hk-connect-nonbank-2026-11.html) — 2026-11-12
 
 - [半导体设备板块深度研究](semiconductor-equipment-2026-11.html) — 2026-11-05
