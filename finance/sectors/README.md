@@ -1,6 +1,11 @@
 # 行业和板块分析
 
-- [国产半导体产业链深度研究](china-semiconductor-2026-11.html) — 2026-11-30
+- [国产半导体产业链深度研究](china-semiconductor-2026-11.html) — 2026-11-30，附[图文与下载包](xiaohongshu/china-semiconductor-20261130/index.html)
+
+- [英美主要股票指数：富时、标普、纳指、道琼斯与罗素](ftse-sp-nasdaq-100-2026-11.html) — 2026-11-21，v1.1新增道指及罗素1000/2000/3000，附亏损估值、持仓实算与8张小红书图集
+
+- [医药行业、细分估值与ETF投资策略](healthcare-etf-2026-11.html) — 2026-11-19，v0.3实算修订（指数分位、现金流与海外对照）
+
 - [港股通非银板块深度研究](hk-connect-nonbank-2026-11.html) — 2026-11-12
 
 - [半导体设备板块深度研究](semiconductor-equipment-2026-11.html) — 2026-11-05
