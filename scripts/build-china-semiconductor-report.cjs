@@ -63,6 +63,7 @@ const scenarios=[
 const scenarioTable=table(['公司','悲观／基准／乐观EPS','情景PE','情景价格','较11/27价格回报','主观概率加权回报'],scenarios.map(([name,code,[a,b,c,x,y,z]])=>{const prices=[a*x,b*y,c*z],ret=prices.map(p=>100*(p/get(code).close-1));return [name,nums([a,b,c]),nums([x,y,z],0),nums(prices),nums(ret)+'%',f(ret[0]*.25+ret[1]*.5+ret[2]*.25)+'%'];}));
 const template=fs.readFileSync(path.join(dir,'hk-connect-nonbank-2026-11.html'),'utf8');
 const head=template.slice(0,template.indexOf('<main class="research">')).replace(/<title>.*?<\/title>/,'<title>国产半导体产业链深度研究 · 2026-11-30</title>').replace(/<meta name="description" content="[^"]*">/,'<meta name="description" content="国产半导体产业链、A股及ETF、历史估值和成熟市场比较">');
-const fragments={companyTable,marketTable,flowTable,fundTable,valTable,correlationTable,valCharts,sectorCharts,planTable,scenarioTable,dataName};
+const expansion=fs.readFileSync(path.join(__dirname,"china-semiconductor-expansion.html"),"utf8");
+const fragments={expansion,companyTable,marketTable,flowTable,fundTable,valTable,correlationTable,valCharts,sectorCharts,planTable,scenarioTable,dataName};
 const body=fs.readFileSync(path.join(__dirname,'china-semiconductor-report.html'),'utf8').replace(/\{\{(\w+)\}\}/g,(_,key)=>{if(!(key in fragments))throw Error(key);return fragments[key];});
 fs.writeFileSync(path.join(dir,'china-semiconductor-2026-11.html'),head+body);
