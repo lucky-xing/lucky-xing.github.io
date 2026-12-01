@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1" name="viewport"/><meta content="从离散建模、Gumbel-Softmax 与分阶段优化，到 Llama、Kimi 和 GGUF 的精度、成本与部署边界。" name="description"/><title>GSQ 深度调研：用可微离散搜索，重新挖掘低比特标量量化的精度 · Lighting Future</title><link href="../../../../style.css" rel="stylesheet"/><link href="../../../../assets/paper-report.css?v=5c290d95b0ac" rel="stylesheet"/><script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']],processEscapes:true},svg:{fontCache:'local'},options:{skipHtmlTags:['script','noscript','style','textarea','pre','code']}};</script><script defer="" src="../../../../assets/vendor/mathjax/tex-svg-full.js"></script></head><body class="category-page paper-report theme-ai"><a class="skip" href="#main">跳到正文</a><header class="wrap"><a class="brand" href="../../../../index.html"><span class="mark">LF</span>Lighting Future</a><nav aria-label="主导航"><a href="../../../../index.html">首页</a><a aria-current="page" href="../../../../ai.html">AI</a><a href="../../../../finance.html">投资理财</a><a href="../../../../communication.html">通信</a><a href="../../../../learning.html">学习</a><a href="../../../../world.html">看世界</a></nav></header><main class="report" id="main"><div class="breadcrumb"><a href="../../../../ai.html">AI</a><span>/</span><a href="../../../../ai-model-structure.html">模型结构洞察分析</a></div><p class="kicker">PAPER RESEARCH / 2026-11-27</p><h1 id="gsq">GSQ 深度调研：用可微离散搜索，重新挖掘低比特标量量化的精度</h1><p>日期：2026-11-27　｜　AI / 模型结构洞察分析　｜　论文精读与方法分析</p><nav aria-label="文章目录" class="toc"><strong>阅读导航</strong><a href="#1">1. 这篇论文回答了什么问题</a><a href="#2">2. 论文身份、作者与团队</a><a href="#3">3. 问题建模：量化是在保留什么</a><a href="#4">4. 方法链：怎样把离散选择变成可优化的问题</a><a href="#5">5. 不是一个采样公式就够了：完整优化流程</a><a href="#6">6. 实验设置和对比是否公平</a><a href="#7">7. 原始结果图表：改善有多大，剩下什么差距</a><a href="#8">8. 消融：哪些设计真正有证据</a><a href="#9">9. 创新、局限和适合怎样使用</a><a href="#10">10. 怎样复现和继续研究</a><a href="#_1">参考资料与原图来源</a></nav>
+
+<h2 id="1">1. 这篇论文回答了什么问题</h2>
+<p>把大模型权重从 16 bit 压缩到 2 bit，难点不只是“用四个数近似所有权重”。即使量化网格已经确定，每个权重究竟落在哪一个点上，以及同组权重共用多大的尺度，仍然构成一个庞大的离散与连续联合优化问题。逐个就近舍入得到的结果，未必能保留网络的输出。</p>
+<p>GSQ 的研究问题是：<strong>低比特标量量化的精度劣势，有多少来自表示能力，有多少来自没有把离散分配优化好？</strong> 作者保留便于部署的标量网格，用 Gumbel-Softmax 学习每个权重的量化分配，再联合优化组尺度。其价值在于用更昂贵的离线优化，换取部署时仍然简单的低比特表示。</p>
+<p>主要结论需要同时读收益和限制：</p>
+<ul>
+<li>Llama-3.1-8B/70B-Instruct 的 2-bit 设置中，GSQ 五项零样本平均准确率为 68.55/75.57，比 EfficientQAT 高 4.76/4.14 个百分点；仍比 QTIP 低 1.33/1.68 个百分点。各方法实际 bpp 不完全相同，见第 7 节。</li>
+<li>70B 的 3-bit GSQ 为 77.99，接近 QTIP 的 78.17；保留简单格式没有消除全部精度损失。</li>
+<li>Qwen3-8B 已有 Q2_K GGUF 文件经优化后，三项平均分由 50.03 提高到 56.28，输出仍为同一 K-Quant 格式。</li>
+<li>Kimi-K2.5 只量化非共享专家，GPQA Diamond 从 89.29 降至 76.57。不能把数学和代码任务的良好保持，概括成“千亿/万亿模型全面无损”。</li>
+<li>压缩本身并不便宜：论文在 8×H200 上报告 8B/70B/Kimi-K2.5 分别耗时 10/68/24 小时。这里是离线量化成本，和推理速度是两件事。</li>
+</ul>
+<p>以上均为作者实验，本报告没有重新量化模型或复跑评测。</p>
+<h2 id="2">2. 论文身份、作者与团队</h2>
+<p>完整标题为 <strong>GSQ: Highly-Accurate Low-Precision Scalar Quantization for LLMs via Gumbel-Softmax Sampling</strong>。本报告阅读 <a href="https://arxiv.org/abs/2604.18556v3">arXiv:2604.18556v3</a>，2026-11-10 修订，PDF 27 页；arXiv 元数据显示已被 NeurIPS 2026 接收。初稿为 2026-04-20；本报告以 v3 正文和附录为准，不把早期摘要当作最新实验记录。</p>
+<table>
+<thead>
+<tr>
+<th>作者</th>
+<th>v3 论文署名机构</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Alireza Dadgarnia</td>
+<td>ISTA</td>
+</tr>
+<tr>
+<td>Soroush Tabesh</td>
+<td>ISTA</td>
+</tr>
+<tr>
+<td>Mahdi Nikdan</td>
+<td>ISTA</td>
+</tr>
+<tr>
+<td>Michael Helcig</td>
+<td>ETH Zürich</td>
+</tr>
+<tr>
+<td>Eldar Kurtić</td>
+<td>ISTA、Red Hat AI</td>
+</tr>
+<tr>
+<td>Maximilian Kleinegger</td>
+<td>TU Wien、ISTA</td>
+</tr>
+<tr>
+<td>Dan Alistarh</td>
+<td>ISTA、Red Hat AI</td>
+</tr>
+</tbody>
+</table>
+<p>论文标注 Dadgarnia 和 Alistarh 为通讯作者。上表来自论文署名，不据此推断个人分工或当前雇佣关系。ISTA 位于奥地利，ETH Zürich 位于瑞士，TU Wien 位于奥地利。</p>
+<p>核心研究背景是 ISTA 的 <strong>Deep Algorithms and Systems Lab，DASLab / Alistarh Group</strong>。其<a href="https://ista.ac.at/en/research/alistarh-group/">官方介绍</a>明确聚焦高效训练与推理、稀疏或量化表示，以及让压缩收益真正落地的系统实现。<a href="https://github.com/IST-DASLab">官方代码组织</a>同时维护 GPTQ、SparseGPT、Marlin 和 QMoE。这解释了本文为什么把“精度”和“已有内核可执行”同时作为目标。这里描述的是可核实的团队方向，不为每位作者推断未经公开确认的个人专长。</p>
+<h2 id="3">3. 问题建模：量化是在保留什么</h2>
+<h3 id="31">3.1 输入、未知量与约束</h3>
+<p>已知预训练网络或子模块 <span class="math-inline">\(f(\cdot;\mathbf w)\)</span>、浮点权重 <span class="math-inline">\(\mathbf w\in\mathbb R^d\)</span>，以及校准样本 <span class="math-inline">\(X\)</span>。未知量是量化分配 <span class="math-inline">\(\mathbf q\)</span> 和组尺度 <span class="math-inline">\(\mathbf s\)</span>。输出为可打包的离散码及尺度，推理阶段不再保存训练时的 logits，也不再采样噪声。</p>
+<p>原文式 (1) 为输出重构目标：</p>
+<div class="equation">\[\widehat{\mathbf w}=\mathop{\mathrm{arg\,min}}_{\overline{\mathbf w}\in\mathcal C}
+\left\|f(X;\overline{\mathbf w})-f(X;\mathbf w)\right\|_F^2.\]</div>
+<p><span class="math-inline">\(\mathcal C\)</span> 是允许的量化表示集合；<span class="math-inline">\(\|\cdot\|_F\)</span> 对输出张量所有元素求平方和。校准样本提供网络实际接收到的输入分布，因而不只是让量化权重在数值上接近原权重。</p>
+<p>对线性层，本报告用列向量约定补充等价推导：<span class="math-inline">\(W\in\mathbb R^{m\times n}\)</span>，<span class="math-inline">\(X\in\mathbb R^{n\times N}\)</span>，输出 <span class="math-inline">\(Y=WX\)</span>，重构目标变成</p>
+<div class="equation">\[\mathcal L_{\mathrm{lin}}=\|(\widehat W-W)X\|_F^2
+=\operatorname{tr}\!\left[(\widehat W-W)XX^\top(\widehat W-W)^\top\right].\]</div>
+<p>这不是原文新增编号公式，而是帮助理解式 (1) 的展开。<span class="math-inline">\(XX^\top\)</span> 编码输入方向的能量及相关性：相同大小的权重误差，落在不同输入方向上，输出损失可能很不一样。直接最小化 <span class="math-inline">\(\|\widehat W-W\|_F^2\)</span> 相当于忽略这部分结构。</p>
+<h3 id="32">3.2 分组标量量化</h3>
+<p>原文式 (5) 先用一个尺度说明一般约束，实际按组应用。令 <span class="math-inline">\(g(i)\)</span> 是权重 <span class="math-inline">\(i\)</span> 的组编号，则可等价整理为</p>
+<div class="equation">\[\widehat w_i=s_{g(i)}q_i,\qquad q_i\in\mathcal G_b,\quad |\mathcal G_b|=2^b.\]</div>
+<p>每组沿矩阵行内连续取 128 个权重，保存一个尺度；主实验无独立零点。2-bit 网格为 <span class="math-inline">\(\mathcal G_2=\{-2,-1,0,1\}\)</span>。论文称其为 symmetric quantization，采用的是无可学习零点的有符号整数格式；该四点集合并非数学上关于零严格对称。作者允许尺度取负，能反转网格方向，但不应将这一点解释成“每个组的量化误差严格零均值”。</p>
+<p>离散码 <span class="math-inline">\(q_i\)</span> 无连续梯度；尺度变化又会影响哪个码更合适。GSQ 针对的正是这一耦合，而不是新增更复杂的向量码本。</p>
+<h3 id="33-bpp">3.3 bpp 的统计口径</h3>
+<p>本报告按 16-bit 组尺度和组大小 128 作存储开销解释：</p>
+<div class="equation">\[\text{bpp}_{\mathrm{quantized}}\simeq b+\frac{16}{128}=b+0.125.\]</div>
+<p>所以表 1 的 2.13/3.13 是舍入后的含尺度开销数值。带尺度和零点的标量基线报告 2.25/3.25。<strong>原表明确排除未量化张量</strong>，不能直接用 <span class="math-inline">\(2.13\times\)</span> 全模型参数量计算整个文件大小；还要加 embedding、head、保留层及运行时开销。三值的 <span class="math-inline">\(\log_2 3\approx1.585\)</span> 是信息容量口径，不能据此断言任意现成后端都能按该速率打包。</p>
+<h2 id="4">4. 方法链：怎样把离散选择变成可优化的问题</h2>
+<h3 id="41">4.1 每个权重学习一组候选概率</h3>
+<p>对权重 <span class="math-inline">\(i\)</span>，候选值是 <span class="math-inline">\(\{d_1,\ldots,d_K\}\)</span>，学习 logits <span class="math-inline">\(\ell_{i,k}\)</span>。原文 Algorithm 1 使用</p>
+<div class="equation">\[p_{i,k}=\frac{\exp[(\kappa\ell_{i,k}+g_{i,k})/\tau]}
+{\sum_{j=1}^{K}\exp[(\kappa\ell_{i,j}+g_{i,j})/\tau]},
+\qquad g_{i,k}\sim\operatorname{Gumbel}(0,1).\]</div>
+<p>训练时用候选值的加权和构成软权重：</p>
+<div class="equation">\[\widetilde w_i=s_{g(i)}\sum_{k=1}^K p_{i,k}d_k.\]</div>
+<p>将 <span class="math-inline">\(\widetilde{\mathbf w}\)</span> 放回重构目标，就能同时对 logits 和尺度求导。这一形式在有限温度时使用<strong>软前向</strong>，和硬前向、反向用替代梯度的 STE 有区别。</p>
+<p>需要分清两个参数：<span class="math-inline">\(\kappa\)</span> 改变量化候选的抽样偏好，<span class="math-inline">\(\tau\)</span> 改变一次松弛样本的软硬程度。固定 logits 和 <span class="math-inline">\(\kappa\)</span> 时，<span class="math-inline">\(\tau\to0\)</span> 得到的是带噪声的类别抽样，不等于自动选择无噪声最大 logit。</p>
+<p>部署时才移除噪声，固定确定性选择：</p>
+<div class="equation">\[k_i^\star=\mathop{\mathrm{arg\,max}}_k\ell_{i,k},\qquad
+\widehat w_i=s_{g(i)}d_{k_i^\star}.\]</div>
+<p>因此训练阶段可以搜索，推理阶段仍是一组普通整数码和尺度。软损失低不保证硬化后也低，必须监控 hard validation loss。</p>
+<h3 id="42">4.2 为什么概率能带来梯度</h3>
+<p>以下是由 Algorithm 1 推出的解释公式，而非额外实验结论：</p>
+<div class="equation">\[\frac{\partial\widetilde w_i}{\partial\ell_{i,r}}
+=s_{g(i)}\frac{\kappa}{\tau}p_{i,r}
+\left(d_r-\sum_kp_{i,k}d_k\right).\]</div>
+<p>只要概率没有完全塌缩，损失就能告诉优化器：应提高哪个候选的分配倾向。噪声让竞争候选在优化中仍有机会被尝试。不过，Gumbel-Softmax 的软梯度是离散问题的松弛代理，不能写成“原离散任务的无偏梯度”或“保证找到全局最优”。</p>
+<h3 id="43">4.3 三值：把是否为零和正负号分开</h3>
+<p>原文式 (2) 把三值权重写成</p>
+<div class="equation">\[\overline{\mathbf w}=s\,\mathbf m\odot\mathbf r,
+\qquad m_i\in\{0,1\},\quad r_i\in\{-1,1\}.\]</div>
+<p>这里用 <span class="math-inline">\(\mathbf r\)</span> 代替原文的符号向量 <span class="math-inline">\(\mathbf b\)</span>，避免与位宽 <span class="math-inline">\(b\)</span> 混淆。<span class="math-inline">\(m_i=0\)</span> 时权重为零，否则由 <span class="math-inline">\(r_i\)</span> 决定正负。两次二元选择各用一个 logit，以 <span class="math-inline">\((-\ell,+\ell)\)</span> 表示两个候选，得到每个权重两个可训练 logits，而不是为每个二元变量存两个独立 logits。</p>
+<p>GPTQ 提供初始零掩码、正负号和尺度。原文式 (3) 将对应决策映射到正负 logits；原文式 (4) 再加入高斯扰动：</p>
+<div class="equation">\[\boldsymbol\ell=\sigma_{\mathrm{init}}
+(\boldsymbol\epsilon+\alpha\boldsymbol\ell_{\mathrm{prior}}),
+\qquad\boldsymbol\epsilon\sim\mathcal N(0,I).\]</div>
+<p>高斯初始化噪声和每次前向的 Gumbel 采样是两个环节。前者提供初始分布，后者参与整个训练过程。</p>
+<h3 id="44-2-bit">4.4 2-bit 全候选；更高位宽用局部移动</h3>
+<p>2-bit 每个权重有 4 个候选，直接优化 4 个 logits。若位宽升高，完整候选数量按 <span class="math-inline">\(2^b\)</span> 增长。GSQ 对 <span class="math-inline">\(b&gt;2\)</span> 不再枚举整个网格，而是围绕<strong>固定的初始索引</strong> <span class="math-inline">\(j_i^0\)</span> 学习移动：</p>
+<div class="equation">\[\delta_i\in\{-2,-1,0,1,2\},\qquad
+j_i=\operatorname{clip}(j_i^0+\delta_i,1,2^b),
+\qquad q_i=(\mathcal G_b)_{j_i}.\]</div>
+<p>这是原文式 (6) 的分行重写。每个权重只需 5 个 logits；3-bit 从 8 个降到 5 个。由于中心是初始索引，这并不是能反复向外滚动的无限范围局部搜索：初值差时可能永远到不了更远的好解。</p>
+<figure class="paper-figure"><a href="/assets/papers/gsq/figure1-local-shift.png" rel="noopener" target="_blank"><img alt="GSQ 原文 Figure 1：完整候选与局部移动的比较" loading="lazy" src="/assets/papers/gsq/figure1-local-shift.png"/></a><figcaption><p>原文 Figure 1，v3 PDF 第 16 页，含原图注。红色表示 GPTQ 初始位置，绿色表示 GSQ 最终位置；上排枚举全部候选，下排只保留初值附近的五个移动。此图是方法示意，不是测得的概率直方图。来源：<a href="https://arxiv.org/html/2604.18556v3#A1">原文附录 A</a>，CC BY 4.0。</p></figcaption></figure>
+<h3 id="45">4.5 初始化：距离信息比“只抬高正确选项”更关键</h3>
+<p>对 2-bit，候选中心取初始量化值；高位宽则以零移动为中心。附录 A 的距离先验可整理为</p>
+<div class="equation">\[\ell^{\mathrm{prior}}_{i,k}\propto-\frac{(c_k-\mu_i)^2}{2},
+\qquad
+\mu_i=\begin{cases}q_i^0,&amp;b=2,\\0,&amp;b&gt;2.\end{cases}\]</div>
+<p>再对每坐标 logits 去均值并按式 (4) 加噪。这样相邻候选比远处候选更有机会，而不只是把初值一项拉高。附录 L.2 显示 RTN 和 GPTQ 初始码效果接近，随机初始码则明显失败；这说明“有意义的起点”重要，但不意味着必须依赖 GPTQ 才能工作。</p>
+<h2 id="5">5. 不是一个采样公式就够了：完整优化流程</h2>
+<h3 id="51-transformer">5.1 稠密 Transformer 的分阶段训练</h3>
+<p>输入为已经量化好的前缀产生的激活，避免后续块只适应理想浮点输入。块内按附录 C 分三步训练：</p>
+<ol>
+<li>Q、K 投影分别用线性输出重构损失训练，然后冻结。</li>
+<li>V、O 投影联合用 attention 输出重构损失训练，然后冻结。</li>
+<li>MLP 投影最后用整个 block 的输出损失训练。</li>
+</ol>
+<p>论文解释：Q/K 经过 softmax、残差和 MLP 才到块输出，整块目标对这些早期投影的反馈较间接。Q/K 联合优化 attention logits 更自然，但大模型上更昂贵；独立重构是工程近似，不是理论最优分解。</p>
+<p>三值初始化较弱时，先在线性层二次重构目标上 warm-up，再做块或专家级优化。MoE 则按专家拆解，以减少同时存储的训练变量；论文对 Kimi 只处理非共享专家，不代表 attention、路由、共享专家和视觉组件全部以 2 bit 执行。</p>
+<h3 id="52-lion">5.2 Lion、退火和梯度累积</h3>
+<p>Llama 默认训练 20 epochs；logits 学习率 <span class="math-inline">\(10^{-4}\)</span>，组尺度学习率 <span class="math-inline">\(5\times10^{-5}\)</span>；Lion 的 betas 为 <span class="math-inline">\((0.9,0.95)\)</span>，weight decay 为 1.0。温度线性 <span class="math-inline">\(2\to0.05\)</span>，logit 系数线性 <span class="math-inline">\(100\to500\)</span>；初始化强度 <span class="math-inline">\(\alpha=6\)</span>，标准差 0.01，三值 <span class="math-inline">\(\alpha=3\)</span>。Kimi 用 10 epochs、logits 学习率 <span class="math-inline">\(2\times10^{-4}\)</span>、尺度学习率 <span class="math-inline">\(10^{-5}\)</span>。来源：表 8–10。</p>
+<p>附录 B 给出饱和情况下的梯度界。令 <span class="math-inline">\(a\)</span> 为 softmax 输入 logits，最大值与次大值间距为 <span class="math-inline">\(\Delta&gt;0\)</span>，若 <span class="math-inline">\(\|\nabla_y\mathcal L\|_1\le G\)</span>，则</p>
+<div class="equation">\[\|\nabla_a\mathcal L\|_\infty
+\le\frac{(K-1)G}{\tau}\exp(-\Delta/\tau).\]</div>
+<p>温度下降或 logit 间距变大时，梯度可能极小。Lion 采用动量符号方向，相比依赖绝对梯度幅值的更新对这种数值缩小更不敏感；它不能从严格为零的梯度中恢复信息。梯度累积还通过多次独立采样平均降低噪声方差。</p>
+<p>原文关于“增大 AdamW 的 epsilon 可缓解”有需谨慎解释之处：标准更新分母为 <span class="math-inline">\(\sqrt{v_t}+\epsilon\)</span>，固定 <span class="math-inline">\(m_t,v_t\)</span> 时增大 epsilon 会减小步长，因此不能单凭该叙述得出通用调参规律。附录中的 Lion 优势是给定实验设置下的证据，不能推广为 AdamW 在所有离散松弛训练中必然失败。</p>
+<h3 id="53">5.3 硬化后再做尺度微调</h3>
+<p>仅 2-bit Llama 主结果额外进行了一个 epoch 的端到端 scale-only 微调。固定离散码，更新组尺度；附录 H 称其采用蒸馏目标，但正文指向的第 4.2 节未完整给出损失公式及全部实现细节。本报告不把常见 KL 蒸馏公式补写成作者明确报告的目标。</p>
+<p>这一步对 8B 平均分贡献了 3.01 个百分点，对 70B 贡献 1.12 个百分点。将最终提升全部归因于 Gumbel 噪声本身，会忽略流程中相当重要的一部分。</p>
+<h3 id="54">5.4 与官方实现交叉检查</h3>
+<p>检查日期 2026-11-27；官方仓库目录快照 SHA 为 <code>03fc16484c369e3127225615d5e03e8d3a6043e3</code>。已阅读 2-bit 量化器、整数局部移动量化器、trainer 及 Llama 模型适配文件，未运行完整训练。</p>
+<ul>
+<li><code>gumbel_quantizer_2bit.py</code> 在前向对 logits 加 Gumbel 噪声，用 softmax 得到软权重，<code>get_hard_weights</code> 则直接 argmax。</li>
+<li><code>gumbel_quantizer_int.py</code> 以初始整数码和五个移动构造候选，但对超出网格边界的移动使用 mask；论文式 (6) 写的是 clip。两者覆盖相同的可行最终码集合，但边界概率不完全等价：clip 会把多个无效移动合并到边界，mask 直接禁止无效移动。复现应固定实现口径。</li>
+<li>自定义 autograd 在反向重放相同 RNG 状态来重建前向软概率，减少保存中间张量的开销；不能在反向重新采一组不同噪声来替代。</li>
+<li>trainer 使用 Lion，区分 soft/hard 验证损失；代码提供逐层保存、断点恢复及 MoE 专家拆分。README 的格式支持不等于每个实验路径都已在本报告中验证。</li>
+</ul>
+<p>官方代码为 Apache-2.0，论文及本报告所引原始图表使用的许可另见文末。</p>
+<h2 id="6">6. 实验设置和对比是否公平</h2>
+<table>
+<thead>
+<tr>
+<th>项目</th>
+<th>原文设置与边界</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>稠密模型</td>
+<td>Llama-3.1-8B/70B-Instruct；不量化 embedding/head；8B 第二个 block 的 down_proj 保持浮点</td>
+</tr>
+<tr>
+<td>MoE</td>
+<td>Kimi-K2.5：仅非共享专家；不评估视觉能力</td>
+</tr>
+<tr>
+<td>已有部署文件</td>
+<td>Qwen3-8B 的 Unsloth Q2_K、Q3_K_M；优化后回到相同格式</td>
+</tr>
+<tr>
+<td>校准数据</td>
+<td>Llama：FineWeb-Edu；Kimi-K2.5：OpenThoughts；Qwen：混合 OpenThoughts/OpenPlatypus/FineWeb-Edu</td>
+</tr>
+<tr>
+<td>默认样本</td>
+<td>4096 条，每条 4096 tokens；即约 1678 万校准 tokens，为本报告乘法计算</td>
+</tr>
+<tr>
+<td>Llama 评估</td>
+<td>lm-eval-harness，零样本，最长 4096；ARC-C/E、HellaSwag、PIQA、WinoGrande 的算术平均</td>
+</tr>
+<tr>
+<td>推理任务</td>
+<td>AIME25、GPQA Diamond、MATH500、LiveCodeBench-v6；原文按任务做 5 或 10 次 pass@1 重复</td>
+</tr>
+<tr>
+<td>比较对象</td>
+<td>标量：GPTQ、QuIP、EfficientQAT；向量/trellis：QTIP、PV-Tuning</td>
+</tr>
+<tr>
+<td>随机性</td>
+<td>完整大模型量化配置通常只运行一次；早期块的部分消融有重复，不等于完整模型多种子置信区间</td>
+</tr>
+</tbody>
+</table>
+<p>重要控制差异：GPTQ、QuIP 用 512 个校准样本，而 GSQ 默认 4096 条且反复训练。表 1 是各方法论文推荐配置下的质量比较，并非数据量、时间、算力严格相等的因果实验。“更好优化有收益”有消融支持，但不能据主表断言“同成本下全面胜出”。</p>
+<p>MRCR 有一处原文口径不一致：表 3 图注写 <strong>3 repeats、4 needles</strong>，附录 G.2 则写每个上下文桶 <strong>5 repetitions</strong>。在未进一步核实评测脚本与日志前，本报告保留这个冲突，展示表 3 原值，不自行选择其中一个当成已确认事实。</p>
+<h2 id="7">7. 原始结果图表：改善有多大，剩下什么差距</h2>
+<p>原文大部分实验以表格而非曲线展示。下列图片直接提取原 PDF 的结果表，保留完整列、行与图注；没有用 AI 或自制曲线冒充原文实验图。</p>
+<h3 id="71-llama2-bit-3-bit">7.1 Llama：2-bit 大幅缩小差距，3-bit 接近向量方法</h3>
+<figure class="paper-figure"><a href="/assets/papers/gsq/table1-llama.png" rel="noopener" target="_blank"><img alt="GSQ 原文表 1：Llama 全部量化设置的零样本对比" loading="lazy" src="/assets/papers/gsq/table1-llama.png"/></a><figcaption><p>原文 Table 1，v3 PDF 第 8 页，来源：<a href="https://arxiv.org/html/2604.18556v3#S4.T1">第 4.2 节</a>，CC BY 4.0。平均数覆盖五项任务；bit/param 排除未量化张量。表内 NU 表示混合位宽。</p></figcaption></figure>
+<table>
+<thead>
+<tr>
+<th>方法/设置</th>
+<th style="text-align: right;">8B bpp</th>
+<th style="text-align: right;">8B 平均准确率</th>
+<th style="text-align: right;">70B bpp</th>
+<th style="text-align: right;">70B 平均准确率</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>FP16/BF16</td>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">73.71</td>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">78.99</td>
+</tr>
+<tr>
+<td>GPTQ，2-bit</td>
+<td style="text-align: right;">2.25</td>
+<td style="text-align: right;">37.53</td>
+<td style="text-align: right;">2.25</td>
+<td style="text-align: right;">57.38</td>
+</tr>
+<tr>
+<td>QuIP，2-bit</td>
+<td style="text-align: right;">2.25</td>
+<td style="text-align: right;">39.20</td>
+<td style="text-align: right;">2.25</td>
+<td style="text-align: right;">61.57</td>
+</tr>
+<tr>
+<td>EfficientQAT，2-bit</td>
+<td style="text-align: right;">2.25</td>
+<td style="text-align: right;">63.79</td>
+<td style="text-align: right;">2.25</td>
+<td style="text-align: right;">71.43</td>
+</tr>
+<tr>
+<td>GSQ，2-bit</td>
+<td style="text-align: right;">2.13</td>
+<td style="text-align: right;">68.55</td>
+<td style="text-align: right;">2.13</td>
+<td style="text-align: right;">75.57</td>
+</tr>
+<tr>
+<td>QTIP，2-bit</td>
+<td style="text-align: right;">2.00</td>
+<td style="text-align: right;">69.88</td>
+<td style="text-align: right;">2.00</td>
+<td style="text-align: right;">77.25</td>
+</tr>
+<tr>
+<td>PV-Tuning</td>
+<td style="text-align: right;">2.27</td>
+<td style="text-align: right;">69.83</td>
+<td style="text-align: right;">2.07</td>
+<td style="text-align: right;">76.27</td>
+</tr>
+<tr>
+<td>GSQ，3-bit</td>
+<td style="text-align: right;">3.13</td>
+<td style="text-align: right;">72.32</td>
+<td style="text-align: right;">3.13</td>
+<td style="text-align: right;">77.99</td>
+</tr>
+<tr>
+<td>QTIP，3-bit</td>
+<td style="text-align: right;">3.00</td>
+<td style="text-align: right;">72.81</td>
+<td style="text-align: right;">3.00</td>
+<td style="text-align: right;">78.17</td>
+</tr>
+</tbody>
+</table>
+<p>本报告按主表计算：相对 EfficientQAT 到 QTIP 的差距，GSQ 在 8B 闭合 <span class="math-inline">\(4.76/(69.88-63.79)\approx78.2\%\)</span>，70B 闭合 <span class="math-inline">\(4.14/(77.25-71.43)\approx71.1\%\)</span>。这只是在不同实际 bpp、不同计算预算的这些报告点之间度量“差距缩小”，不是普适的理论比例。</p>
+<p>相对浮点模型，2-bit GSQ 仍下降 5.16/3.42 个百分点；3-bit 下降 1.39/1.00 个百分点。三值 8B 平均 63.44，<strong>略低于</strong> 2-bit EfficientQAT 的 63.79。原文前部“胜过全部 2-bit 标量基线”的宽泛表述，不能替代此处表格事实。</p>
+<p>混合位宽的意义在于精度与体积折中：70B 从 3.13 bpp/77.99 变为 2.37 bpp/77.40，平均少 0.76 bpp、准确率少 0.59 个百分点；不应忽略敏感层保留较多位数的作用。这部分调用 RCO 搜索，不能全部作为 GSQ 单独提出的算法贡献。</p>
+<h3 id="72-62">7.2 推理吞吐：6.2 倍到底指什么</h3>
+<figure class="paper-figure"><a href="/assets/papers/gsq/table2-throughput.png" rel="noopener" target="_blank"><img alt="GSQ 原文表 2：L40s 上的每 GPU 输出吞吐" loading="lazy" src="/assets/papers/gsq/table2-throughput.png"/></a><figcaption><p>原文 Table 2，v3 PDF 第 8 页，CC BY 4.0。Llama-3.1-70B-Instruct，NVIDIA L40s，vLLM + Humming，ShareGPT 工作负载，指标是输出 tokens/s/GPU。</p></figcaption></figure>
+<p>BF16 基线为 4 GPU，归一化后 60.3 TPS/GPU；2-bit GSQ 为 374.0 TPS/GPU，即 6.20×。3-bit 为 289.6、4.80×；混合 2.37 bpp 为 329.2、5.46×。</p>
+<p>这些是特定硬件、内核、工作负载和并行设置下的<strong>每 GPU 吞吐</strong>，不能换成“所有设备单请求延迟都缩短 6.2 倍”。表中也没有同环境 QTIP 推理吞吐，不能由此得到 GSQ 比 QTIP 快 6.2 倍。对长上下文或高 batch，KV cache、激活和计算可能成为瓶颈；本文 weight-only 结果没有完成对它们的联合压缩。</p>
+<h3 id="73-kimi-k25">7.3 Kimi-K2.5：能力保留具有明显任务差异</h3>
+<figure class="paper-figure"><a href="/assets/papers/gsq/table3-kimi.png" rel="noopener" target="_blank"><img alt="GSQ 原文表 3：Kimi 数学、代码、科学问答和长上下文结果" loading="lazy" src="/assets/papers/gsq/table3-kimi.png"/></a><figcaption><p>原文 Table 3，v3 PDF 第 9 页，来源：<a href="https://arxiv.org/html/2604.18556v3#S4.T3">第 4.3 节</a>，CC BY 4.0。只量化非共享专家，原始模型自身为低精度存储；base bpp 为原表 4.5，不是 BF16 全模型。</p></figcaption></figure>
+<table>
+<thead>
+<tr>
+<th>指标</th>
+<th style="text-align: right;">Base</th>
+<th style="text-align: right;">GSQ</th>
+<th style="text-align: right;">差值（本报告计算，百分点）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AIME25</td>
+<td style="text-align: right;">95.33</td>
+<td style="text-align: right;">93.00</td>
+<td style="text-align: right;">−2.33</td>
+</tr>
+<tr>
+<td>GPQA Diamond</td>
+<td style="text-align: right;">89.29</td>
+<td style="text-align: right;">76.57</td>
+<td style="text-align: right;">−12.72</td>
+</tr>
+<tr>
+<td>LiveCodeBench-v6</td>
+<td style="text-align: right;">61.37</td>
+<td style="text-align: right;">69.37</td>
+<td style="text-align: right;">+8.00</td>
+</tr>
+<tr>
+<td>MATH500</td>
+<td style="text-align: right;">96.68</td>
+<td style="text-align: right;">97.32</td>
+<td style="text-align: right;">+0.64</td>
+</tr>
+<tr>
+<td>MRCR，16k–32k</td>
+<td style="text-align: right;">69.19</td>
+<td style="text-align: right;">74.41</td>
+<td style="text-align: right;">+5.22</td>
+</tr>
+<tr>
+<td>MRCR，128k–256k</td>
+<td style="text-align: right;">46.04</td>
+<td style="text-align: right;">44.91</td>
+<td style="text-align: right;">−1.13</td>
+</tr>
+</tbody>
+</table>
+<p>作者把 GPQA 降幅部分归因于 OpenThoughts 校准偏数学、代码。这个解释有方向性证据，但 Kimi-K2.6 换模型又换数据不是纯控制实验。附录 D 在同一 Qwen3.6-35B-A3B 上比较校准集才提供更直接的支持：混合数据使 GPQA 从 70.71 升到 76.77，三项平均从 79.05 升到 81.60，AIME25 维持 86.67；仍不说明所有专家覆盖问题都解决。</p>
+<p>附录 K 的 AgentBench 同样不能省略：GSQ 的 OS/DB/KG/ALFWorld/WebShopping 分别 43/63/45/42/49，base 为 50/69/57/53/52，五项都下降。相对所选 Unsloth 文件的五项则都更高，但二者量化范围不同；表 15 报告 GSQ 整体可比口径为 2.37 bit，而主表专家口径为 2.13。不能混写成一个无条件的“2-bit 全模型”数字。</p>
+<h3 id="74-gguf">7.4 GGUF：不换格式也能继续优化</h3>
+<figure class="paper-figure"><a href="/assets/papers/gsq/table4-gguf.png" rel="noopener" target="_blank"><img alt="GSQ 原文表 4：Qwen3-8B GGUF 优化前后" loading="lazy" src="/assets/papers/gsq/table4-gguf.png"/></a><figcaption><p>原文 Table 4，v3 PDF 第 9 页，CC BY 4.0。保留 Q2_K 或 Q3_K_M 格式；这两种 K-Quant 名称不能直接当成统一 2.00/3.00 bpp。Tokens 包含推理及文本 token；表列 M 级规模，不能解释成每题平均生成数百万 token。</p></figcaption></figure>
+<p>Q2_K 的 AIME25 从 38.67 升到 52.00，GPQA 从 46.46 升到 50.91，MMLU-Pro 从 64.97 升到 65.94，三项平均 +6.25 个百分点；仍比 BF16 平均 65.16 低 8.88 个百分点。Q3_K_M 平均从 60.52 升到 61.61，提升较温和。</p>
+<p>对应 token 数常下降，例如 Q2_K 的 MMLU-Pro 从 48.78M 到 39.69M，本报告计算约减少 18.6%。这是相同评测任务下生成长度的变化，不能直接等同端到端时延减少 18.6%；吞吐、调度、输入处理也影响实际耗时。</p>
+<h2 id="8">8. 消融：哪些设计真正有证据</h2>
+<table>
+<thead>
+<tr>
+<th>问题</th>
+<th>原文实验</th>
+<th>结果与可支持的结论</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>是否需要分阶段目标？</td>
+<td>表 16，8B 2-bit，最终尺度微调前</td>
+<td>Only-linear 57.68；Block-all 62.02；staged 65.54。分阶段比直接整块联合高 3.52 个百分点</td>
+</tr>
+<tr>
+<td>好结果是否只来自最终微调？</td>
+<td>表 12</td>
+<td>8B 65.54→68.55；70B 74.45→75.57。离散优化已有效，尺度微调也有额外贡献</td>
+</tr>
+<tr>
+<td>GPTQ 是否不可替代？</td>
+<td>表 17，8B 2-bit、微调前</td>
+<td>Random 36.29；RTN 65.32；GPTQ 65.54。需要结构化初始化，GPTQ 不是唯一选择</td>
+</tr>
+<tr>
+<td>Lion 是否有帮助？</td>
+<td>表 5，相同量化设置</td>
+<td>AdamW 61.84；Lion 65.54。是当前优化配置的实证，不是普适优化器排序</td>
+</tr>
+<tr>
+<td>±2 邻域是否太窄？</td>
+<td>表 20，3-bit 全八候选搜索后统计移动</td>
+<td>84.635% 不动、15.357% 移一格、0.008% 移两格；超过两格极少。只支持已测模型和初始化条件</td>
+</tr>
+<tr>
+<td>噪声与软松弛是否都需要？</td>
+<td>表 21，首块 hard validation loss</td>
+<td>full-block：GS 9.27e−6；deterministic softmax 1.52e−5；argmax+STE 1.42e−5；Gumbel+STE 1.03e−5</td>
+</tr>
+<tr>
+<td>一定要 Gumbel 噪声吗？</td>
+<td>表 22，匹配噪声方差</td>
+<td>多种分布 final loss 很接近；没有证明 Gumbel 独占优势，其优势在类别抽样解释</td>
+</tr>
+</tbody>
+</table>
+<figure class="paper-figure"><a href="/assets/papers/gsq/original-page-24.png" rel="noopener" target="_blank"><img alt="GSQ 原文第 24 页：优化目标与初始化消融" loading="lazy" src="/assets/papers/gsq/original-page-24.png"/></a><figcaption><p>原文 v3 PDF 第 24 页，Table 16–17 及相关说明，CC BY 4.0。保留原页以防将 staged-only 与最终微调后的主表数据混在一起。</p></figcaption></figure>
+<figure class="paper-figure"><a href="/assets/papers/gsq/original-page-26.png" rel="noopener" target="_blank"><img alt="GSQ 原文第 26 页：局部移动与抽样机制消融" loading="lazy" src="/assets/papers/gsq/original-page-26.png"/></a><figcaption><p>原文 v3 PDF 第 26 页，Table 20–21 及相关说明，CC BY 4.0。首块重构损失不等于完整模型平均准确率；本报告不将两者当成可相加的收益。</p></figcaption></figure>
+<p>这些消融共同支持：<strong>更好的离散优化、合适的初始化几何、训练目标分解和全局尺度修正一起产生结果。</strong> 它们没有证明“只把任意量化器的 round 换成 Gumbel-Softmax，就能自动得到主表精度”。</p>
+<h2 id="9">9. 创新、局限和适合怎样使用</h2>
+<h3 id="91">9.1 我认为最有价值的贡献</h3>
+<p>第一，低比特标量表示还有相当大的优化空间。2-bit 的可选码虽然简单，但在输出重构目标下联合修改许多权重，可以比单纯逐点舍入保留更多功能。</p>
+<p>第二，把训练表示和部署表示分开。训练时可暂时存 2–5 倍权重数量的 logits，部署时删掉它们，不强迫推理后端承担搜索复杂度。局部移动与块/专家级优化让这种想法具备扩展性。</p>
+<p>第三，现成 GGUF 文件可以继续作为离散优化的起点；这是比只发布一种新理论格式更贴近实际用户的证据。</p>
+<p>Gumbel-Softmax 本身并非本文发明；论文也明确讨论了 RQ、AdaRound、MaskLLM 等先例。本文贡献应表述为面向 LLM 极低比特标量量化的参数化、初始化、训练组织和部署结合，不宜写成“首次让量化可微”。</p>
+<h3 id="92">9.2 成本与证据边界</h3>
+<table>
+<thead>
+<tr>
+<th>边界</th>
+<th>对实际使用的影响</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>8×H200 上 8B/70B 量化耗时 10/68 小时</td>
+<td>适合离线生产高质量压缩版本；不应视为个人设备瞬时量化工具</td>
+</tr>
+<tr>
+<td>临时 logits、梯度、优化器状态和激活</td>
+<td>最终模型小不意味着压缩训练显存小；论文未给出所有配置统一的峰值显存对照</td>
+</tr>
+<tr>
+<td>对有意义的初值和局部邻域的依赖</td>
+<td>随机起点或异常层可能失败；局部移动无法保证跨越远距离坏解</td>
+</tr>
+<tr>
+<td>校准分布与 MoE 专家覆盖</td>
+<td>数学代码数据不能自动保住科学问答、工具任务和低频专家</td>
+</tr>
+<tr>
+<td>weight-only 结果</td>
+<td>没有自动解决 activation、KV cache 或所有长上下文内存问题</td>
+</tr>
+<tr>
+<td>大配置通常单次量化运行</td>
+<td>小差异缺少完整模型置信区间，尤其不能把 +0.64 点写成稳定能力提升</td>
+</tr>
+<tr>
+<td>格式兼容有实现前提</td>
+<td>需要匹配 packing、尺度、量化层支持和内核；具体设备性能须实测</td>
+</tr>
+</tbody>
+</table>
+<p>整体判断：GSQ 是一条<strong>以较高离线优化成本换低比特部署质量</strong>的路线。若已有成熟标量/GGUF 推理栈、愿意投入校准算力，很值得跟进。若首要目标是最快完成一次量化，或任务对科学知识与代理行为极敏感，需要优先验证成本和域外损失。</p>
+<h2 id="10">10. 怎样复现和继续研究</h2>
+<p>以下为本报告建议，尚未执行，不属于作者已验证结论。</p>
+<ol>
+<li>从 Llama-3.1-8B 的首块开始，固定代码 SHA、数据样本 ID、group size、保留层和所有随机种子。先对齐论文首块 hard loss，再扩展完整模型；不可只看 soft loss。</li>
+<li>做预算匹配比较：让 RTN/GPTQ/GSQ 使用相同校准数据，分别记录校准 tokens、总 GPU 小时、峰值显存与准确率。在 1/5/10/20 epochs 下画准确率—成本曲线，区分“搜索方式有效”和“投入更多计算有效”。</li>
+<li>固定两类初始化，用完整与局部候选比较同预算精度；专门测试敏感层、分布异常层、不同组大小。记录码位移分布和边界候选命中率，验证 mask/clip 差异。</li>
+<li>对 staged、staged+scale tuning 分别跑至少三个独立量化种子；按任务给置信区间。噪声种类消融必须匹配方差，噪声强度需连同有效 <span class="math-inline">\(\kappa/\tau\)</span> 解释。</li>
+<li>MoE 增加每专家 token 覆盖统计，对比数学代码校准、混合校准、专家均衡校准；同时评科学问答、中文、工具调用和长上下文。不要只优化一个数学指标。</li>
+<li>部署分别测 batch 1 和高并发、短/长输入，报告 TTFT、每输出 token 延迟、吞吐、GPU 数、显存与 KV cache 配置。GGUF 优化前后再核对实际文件大小、量化元数据和相同引擎可加载性。</li>
+</ol>
+<p>值得继续做的方向是：自适应移动半径、周期性重建候选中心、将搜索预算分给敏感层、控制软硬落差，以及用更小的校准预算接近当前精度。能否保留本文收益又显著降低 8×H200 成本，比单独追求更极端位宽更有工程意义。</p>
+<h2 id="_1">参考资料与原图来源</h2>
+<ol>
+<li><a href="https://arxiv.org/abs/2604.18556v3">GSQ arXiv v3 元数据</a>，<a href="https://arxiv.org/pdf/2604.18556v3">完整 PDF</a>，<a href="https://arxiv.org/html/2604.18556v3">HTML 正文与附录</a>。作者 Alireza Dadgarnia 等，2026；本文所有表格数字以该版为准。</li>
+<li><a href="https://github.com/IST-DASLab/GSQ">官方 GSQ 代码</a>，<a href="https://github.com/IST-DASLab/GSQ/tree/03fc16484c369e3127225615d5e03e8d3a6043e3">固定快照</a>。关键文件位于 <code>src/quantization/</code>、<code>src/trainer.py</code>、<code>src/models/llama.py</code>。</li>
+<li><a href="https://ista.ac.at/en/research/alistarh-group/">ISTA Alistarh Group 官方主页</a>，团队研究方向；核验日期 2026-11-27。</li>
+<li>Figure 1、Table 1–4，以及第 24/26 页均从上述 PDF 直接渲染提取；作者署名与来源见各图注。论文页面标注 <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>，仅裁除无关正文、调整像素分辨率，未改变图表数据、坐标、比较行或颜色；原图不是本报告自行复现实验。</li>
+</ol>
+<p>本报告中的线性层展开、软权重导数、存储开销解释、差值与闭合比例为明确标注的解释或计算；其余经验数据来自原文。网页发布：2026-11-30。</p></main><footer class="wrap"><a class="brand" href="../../../../index.html">Lighting Future</a><span>保持好奇。持续记录。</span><a href="https://github.com/lucky-xing/">GitHub ↗</a></footer><script defer="" src="../../../../theme-motion.js"></script></body></html>
