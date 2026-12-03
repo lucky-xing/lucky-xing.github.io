@@ -152,3 +152,5 @@
 - 2026-12-02：内外分化，零买单谨慎版，缺口明确；https://lucky-xing.github.io/finance/daily/2026-12-02.html
 
 - 2026-12-03：保留07:42截止的补刊，零主动仓位，https://lucky-xing.github.io/finance/daily/2026-12-03.html
+
+- 2026-12-04：公司名称展示，量价重筛，零主动交易；https://lucky-xing.github.io/finance/daily/2026-12-04.html

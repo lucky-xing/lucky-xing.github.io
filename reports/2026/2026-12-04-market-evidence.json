@@ -1,0 +1,327 @@
+[
+  {
+    "symbol": "sh600519",
+    "source": "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sh600519,day,2026-08-01,2026-12-03,80,qfq",
+    "latest": [
+      "2026-12-03",
+      "1477.020",
+      "1485.000",
+      "1485.000",
+      "1466.000",
+      "29834.000"
+    ],
+    "rows": 80
+  },
+  {
+    "symbol": "sh603019",
+    "source": "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sh603019,day,2026-08-01,2026-12-03,80,qfq",
+    "latest": [
+      "2026-12-03",
+      "81.650",
+      "82.200",
+      "82.450",
+      "81.300",
+      "213050.000"
+    ],
+    "rows": 80
+  },
+  {
+    "symbol": "sz001309",
+    "source": "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sz001309,day,2026-08-01,2026-12-03,80,qfq",
+    "latest": [
+      "2026-12-03",
+      "194.000",
+      "191.560",
+      "197.040",
+      "190.240",
+      "123233.000"
+    ],
+    "rows": 80
+  },
+  {
+    "symbol": "sz002463",
+    "source": "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sz002463,day,2026-08-01,2026-12-03,80,qfq",
+    "latest": [
+      "2026-12-03",
+      "91.800",
+      "91.440",
+      "93.100",
+      "90.380",
+      "460085.000"
+    ],
+    "rows": 80
+  },
+  {
+    "symbol": "sz002636",
+    "source": "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sz002636,day,2026-08-01,2026-12-03,80,qfq",
+    "latest": [
+      "2026-12-03",
+      "57.210",
+      "57.600",
+      "59.180",
+      "57.100",
+      "342020.000"
+    ],
+    "rows": 80
+  },
+  {
+    "symbol": "sz000823",
+    "source": "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sz000823,day,2026-08-01,2026-12-03,80,qfq",
+    "latest": [
+      "2026-12-03",
+      "23.540",
+      "21.770",
+      "23.560",
+      "21.750",
+      "1498770.000"
+    ],
+    "rows": 80
+  },
+  {
+    "symbol": "sh600276",
+    "source": "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sh600276,day,2026-08-01,2026-12-03,80,qfq",
+    "latest": [
+      "2026-12-03",
+      "47.670",
+      "47.980",
+      "48.850",
+      "47.550",
+      "346657.000"
+    ],
+    "rows": 80
+  },
+  {
+    "symbol": "sh601398",
+    "source": "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sh601398,day,2026-08-01,2026-12-03,80,qfq",
+    "latest": [
+      "2026-12-03",
+      "9.100",
+      "9.080",
+      "9.190",
+      "8.990",
+      "3149206.000"
+    ],
+    "rows": 80
+  },
+  {
+    "symbol": "sh600938",
+    "source": "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sh600938,day,2026-08-01,2026-12-03,80,qfq",
+    "latest": [
+      "2026-12-03",
+      "30.800",
+      "30.610",
+      "30.940",
+      "30.530",
+      "233151.000"
+    ],
+    "rows": 80
+  },
+  {
+    "symbol": "sh601857",
+    "source": "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sh601857,day,2026-08-01,2026-12-03,80,qfq",
+    "latest": [
+      "2026-12-03",
+      "12.640",
+      "12.580",
+      "12.760",
+      "12.420",
+      "996783.000"
+    ],
+    "rows": 80
+  },
+  {
+    "symbol": "sz000858",
+    "source": "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sz000858,day,2026-08-01,2026-12-03,80,qfq",
+    "latest": [
+      "2026-12-03",
+      "73.850",
+      "74.050",
+      "74.450",
+      "73.150",
+      "171830.000"
+    ],
+    "rows": 80
+  },
+  {
+    "symbol": "sh600487",
+    "source": "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sh600487,day,2026-08-01,2026-12-03,80,qfq",
+    "latest": [
+      "2026-12-03",
+      "42.440",
+      "42.600",
+      "43.660",
+      "42.160",
+      "1155699.000"
+    ],
+    "rows": 80
+  },
+  {
+    "symbol": "sz000636",
+    "source": "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sz000636,day,2026-08-01,2026-12-03,80,qfq",
+    "latest": [
+      "2026-12-03",
+      "34.290",
+      "34.650",
+      "35.450",
+      "34.110",
+      "1044611.000"
+    ],
+    "rows": 80
+  },
+  {
+    "symbol": "sz002050",
+    "source": "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sz002050,day,2026-08-01,2026-12-03,80,qfq",
+    "latest": [
+      "2026-12-03",
+      "34.710",
+      "34.090",
+      "35.000",
+      "33.930",
+      "462946.000"
+    ],
+    "rows": 80
+  },
+  {
+    "symbol": "sh601288",
+    "source": "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sh601288,day,2026-08-01,2026-12-03,80,qfq",
+    "latest": [
+      "2026-12-03",
+      "7.660",
+      "7.630",
+      "7.730",
+      "7.530",
+      "3344513.000"
+    ],
+    "rows": 80
+  },
+  {
+    "symbol": "sh600036",
+    "source": "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sh600036,day,2026-08-01,2026-12-03,80,qfq",
+    "latest": [
+      "2026-12-03",
+      "41.910",
+      "42.050",
+      "42.090",
+      "41.650",
+      "616415.000"
+    ],
+    "rows": 80
+  },
+  {
+    "symbol": "sh600887",
+    "source": "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sh600887,day,2026-08-01,2026-12-03,80,qfq",
+    "latest": [
+      "2026-12-03",
+      "32.820",
+      "32.910",
+      "33.100",
+      "32.580",
+      "511836.000"
+    ],
+    "rows": 80
+  },
+  {
+    "symbol": "sz002384",
+    "source": "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sz002384,day,2026-08-01,2026-12-03,80,qfq",
+    "latest": [
+      "2026-12-03",
+      "88.110",
+      "89.090",
+      "92.330",
+      "87.250",
+      "1159385.000"
+    ],
+    "rows": 80
+  },
+  {
+    "symbol": "sh601869",
+    "source": "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sh601869,day,2026-08-01,2026-12-03,80,qfq",
+    "latest": [
+      "2026-12-03",
+      "282.820",
+      "283.380",
+      "294.680",
+      "278.930",
+      "164228.000"
+    ],
+    "rows": 80
+  },
+  {
+    "symbol": "sz000776",
+    "source": "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sz000776,day,2026-08-01,2026-12-03,80,qfq",
+    "latest": [
+      "2026-12-03",
+      "19.140",
+      "19.050",
+      "19.250",
+      "19.020",
+      "292276.000"
+    ],
+    "rows": 80
+  },
+  {
+    "symbol": "sh600030",
+    "source": "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sh600030,day,2026-08-01,2026-12-03,80,qfq",
+    "latest": [
+      "2026-12-03",
+      "25.620",
+      "25.620",
+      "25.700",
+      "25.460",
+      "581078.000"
+    ],
+    "rows": 80
+  },
+  {
+    "symbol": "sh601995",
+    "source": "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sh601995,day,2026-08-01,2026-12-03,80,qfq",
+    "latest": [
+      "2026-12-03",
+      "26.460",
+      "26.500",
+      "26.610",
+      "26.410",
+      "161434.000"
+    ],
+    "rows": 77
+  },
+  {
+    "symbol": "sh000001",
+    "source": "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sh000001,day,2026-08-01,2026-12-03,80,qfq",
+    "latest": [
+      "2026-12-03",
+      "3657.990",
+      "3664.020",
+      "3673.760",
+      "3649.470",
+      "442983642.000"
+    ],
+    "rows": 80
+  },
+  {
+    "symbol": "sz399001",
+    "source": "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sz399001,day,2026-08-01,2026-12-03,80,qfq",
+    "latest": [
+      "2026-12-03",
+      "11010.160",
+      "11035.200",
+      "11145.640",
+      "10996.980",
+      "604039835.000"
+    ],
+    "rows": 80
+  },
+  {
+    "symbol": "sz399006",
+    "source": "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sz399006,day,2026-08-01,2026-12-03,80,qfq",
+    "latest": [
+      "2026-12-03",
+      "2464.460",
+      "2464.510",
+      "2503.830",
+      "2455.040",
+      "183358086.000"
+    ],
+    "rows": 80
+  }
+]
