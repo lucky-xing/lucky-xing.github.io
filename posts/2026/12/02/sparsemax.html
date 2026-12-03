@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1" name="viewport"/><meta content="推导概率单纯形投影与稀疏损失，核对多标签和 SNLI 原始实验。" name="description"/><title>From Softmax to Sparsemax 深度调研：稀疏概率的投影、梯度与损失函数 · Lighting Future</title><link href="../../../../style.css" rel="stylesheet"/><link href="../../../../assets/paper-report.css?v=5c290d95b0ac" rel="stylesheet"/><script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']],processEscapes:true},svg:{fontCache:'local'},options:{skipHtmlTags:['script','noscript','style','textarea','pre','code']}};</script><script defer="" src="../../../../assets/vendor/mathjax/tex-svg-full.js"></script></head><body class="category-page paper-report theme-ai"><a class="skip" href="#main">跳到正文</a><header class="wrap"><a class="brand" href="../../../../index.html"><span class="mark">LF</span>Lighting Future</a><nav aria-label="主导航"><a href="../../../../index.html">首页</a><a aria-current="page" href="../../../../ai.html">AI</a><a href="../../../../finance.html">投资理财</a><a href="../../../../communication.html">通信</a><a href="../../../../learning.html">学习</a><a href="../../../../world.html">看世界</a></nav></header><main class="report" id="main"><div class="breadcrumb"><a href="../../../../ai.html">AI</a><span>/</span><a href="../../../../ai-model-structure.html">模型结构洞察分析</a></div><p class="kicker">PAPER RESEARCH / 2026-12-02</p><h1 id="from-softmax-to-sparsemax">From Softmax to Sparsemax 深度调研：稀疏概率的投影、梯度与损失函数</h1><p>日期：2026-12-02　｜　AI / 模型结构洞察分析　｜　论文精读与方法分析</p><nav aria-label="文章目录" class="toc"><strong>阅读导航</strong><a href="#1">1. 先看结论：它改变的是什么</a><a href="#2">2. 论文身份与作者团队</a><a href="#3">3. 建模：为什么选单纯形投影</a><a href="#4">4. 从约束优化到阈值算法：完整推导</a><a href="#5">5. 梯度：为什么可训练，又为什么可能出现零梯度</a><a href="#6-sparsemax-loss">6. Sparsemax Loss：仅替换概率映射为什么不够</a><a href="#7">7. 注意力模型：原论文具体替换了哪里</a><a href="#8">8. 实验设置、原图和真实对比</a><a href="#9">9. 实现检查与本报告的小规模验证</a><a href="#10">10. 创新、局限与今天如何看待这篇论文</a><a href="#11">11. 可执行的复现与后续实验建议</a><a href="#_1">参考资料与图表出处</a></nav>
+
+<h2 id="1">1. 先看结论：它改变的是什么</h2>
+<p>Softmax 把实数分数变成概率，却会给每个有限分数一个严格大于零的概率。对于注意力和多标签选择，这意味着“不相关”的对象通常只是权重很小，不能直接被排除。Sparsemax 的核心问题是：<strong>能否在保持归一化、连续性和可训练性的同时，让一些概率精确为零？</strong></p>
+<p>论文的回答是把分数向量投影到概率单纯形，再为这种变换设计配套的凸损失。值得跟进的贡献是一条完整链：欧氏投影定义 → 阈值闭式解 → 支持集求解 → 高效反向传播 → 可处理零概率的损失函数 → 多标签和注意力验证。</p>
+<p>作者结果也给出了清楚的边界：</p>
+<ul>
+<li>SNLI 测试准确率：SoftAttention 82.08%，SparseAttention 82.20%，只高 <strong>0.12 个百分点</strong>；开发集反而低 0.34 个百分点，没有统计显著性证据支持“全面更准”。</li>
+<li>注意力稀疏性：开发集仅 <strong>24.6% 的前提词被选中</strong>。这是非零注意力覆盖率，不是准确率，更不是实测加速比。</li>
+<li>五个多标签数据集的 micro/macro 共十个结果中，Sparsemax 最优 4 项，独立 Logistic 和 Softmax 各最优 3 项；不存在全面取代。</li>
+<li>原文没有现代 Transformer、长上下文 LLM 或 FlashAttention 对比。本文发表于 2016 年，注意力实验采用 GRU，不能把结论直接改写成“替换今天所有 Transformer 的 softmax”。</li>
+</ul>
+<p>本报告通读正式正文与补充证明，检查研究团队后续实现，并执行小规模公式数值核验；未复跑原论文数据集实验。以下区分作者原始结果、本报告推导和未来实验建议。</p>
+<h2 id="2">2. 论文身份与作者团队</h2>
+<p>论文完整标题为 <strong>From Softmax to Sparsemax: A Sparse Model of Attention and Multi-Label Classification</strong>，作者 <strong>André F. T. Martins、Ramón F. Astudillo</strong>。正式发表于 ICML 2016，PMLR 48:1614–1623，正文 10 页，另有 2 页补充材料。本报告以 <a href="https://proceedings.mlr.press/v48/martins16.html">PMLR 正式版</a>、<a href="https://proceedings.mlr.press/v48/martins16.pdf">正文 PDF</a> 和<a href="https://proceedings.mlr.press/v48/martins16-supp.pdf">补充证明</a>为准。arXiv:1602.02068 的 v2 修订于 2016-02-08，是更早预印本，不混用其页码和实验超参数。</p>
+<table>
+<thead>
+<tr>
+<th>作者</th>
+<th>2016 年论文署名</th>
+<th>研究脉络与当前主页信息（2026-12-02 核验）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>André F. T. Martins</td>
+<td>Unbabel；Instituto de Telecomunicações / Instituto Superior Técnico，葡萄牙里斯本</td>
+<td><a href="https://andre-martins.github.io/">本人主页</a>列出 Técnico 副教授、IT 高级研究员与 SARDINE Lab 负责人，以及 Unbabel AI Research 职务；方向为 NLP、稀疏与结构化变换、不确定性、可解释性、机器翻译与生成评估</td>
+</tr>
+<tr>
+<td>Ramón F. Astudillo</td>
+<td>Unbabel；INESC-ID，葡萄牙里斯本</td>
+<td><a href="https://ramon-astudillo.github.io/">本人主页</a>列出 IBM 的 Principal Research Scientist，研究生成模型对齐、合成数据、强化学习和推理扩展；早期从鲁棒语音处理转向 NLP、语义解析与翻译质量估计</td>
+</tr>
+</tbody>
+</table>
+<p>论文来自当时里斯本 Unbabel 与当地学术机构的合作，不是“2016 年 IBM 的论文”。当前信息是主页自述，和论文当年的署名分开记录；不能从作者顺序推断谁负责哪项推导或实验。</p>
+<h2 id="3">3. 建模：为什么选单纯形投影</h2>
+<h3 id="31">3.1 输入、输出和约束</h3>
+<p>已知实数分数向量 <span class="math-inline">\(z\in\mathbb R^K\)</span>，未知输出概率 <span class="math-inline">\(p\in\mathbb R^K\)</span>，约束集合为</p>
+<div class="equation">\[\Delta^{K-1}=\left\{p\in\mathbb R^K:p_i\ge0,\ \sum_{i=1}^{K}p_i=1\right\}.\]</div>
+<p><span class="math-inline">\(K\)</span> 可以是类别数、标签数或注意力候选词数。<span class="math-inline">\(z\)</span> 是任意实数打分，不要求非负，也不是已经归一化的概率；注意力场景的 <span class="math-inline">\(p_i\)</span> 表示聚合权重，不应直接当作“该词具有因果解释作用的概率”。</p>
+<p>Softmax 的原文式 (1) 为</p>
+<div class="equation">\[\operatorname{softmax}_i(z)=\frac{e^{z_i}}{\sum_j e^{z_j}}.\]</div>
+<p>有限实数输入、精确算术下所有分量均为正。低精度下出现的下溢零是数值现象，与本文有意形成的支持集不同。</p>
+<p>Sparsemax 的原文式 (2) 为</p>
+<div class="equation">\[\operatorname{sparsemax}(z)
+=\mathop{\mathrm{arg\,min}}_{p\in\Delta^{K-1}}\|p-z\|_2^2.\]</div>
+<p>目标严格凸、可行集合闭且凸，因而投影唯一。直觉上是在所有合法概率中找到离 <span class="math-inline">\(z\)</span> 最近的一个；当最近点落在单纯形边界时，一些坐标就等于零。它不是先算 softmax，再用人为阈值剪掉小概率。</p>
+<h3 id="32-softmax-sparsemax">3.2 Softmax 与 Sparsemax 的正则化视角</h3>
+<p>以下为本报告的统一解释，不是将后续术语冒充 2016 年正文的新命名：</p>
+<div class="equation">\[\operatorname{softmax}(z)=\mathop{\mathrm{arg\,max}}_{p\in\Delta}
+\left[z^\top p+H(p)\right],\qquad H(p)=-\sum_i p_i\log p_i,\]</div>
+<div class="equation">\[\operatorname{sparsemax}(z)=\mathop{\mathrm{arg\,max}}_{p\in\Delta}
+\left[z^\top p-\frac12\|p\|_2^2\right].\]</div>
+<p>第一式用 Shannon 熵鼓励分布分散；第二式由展开 <span class="math-inline">\(\|p-z\|^2\)</span> 直接得到。负平方范数并非显式惩罚“非零个数”，输出稀疏性来自这一目标与非负约束共同决定的边界解。额外加 <span class="math-inline">\(\|p\|_1\)</span> 也不能在这里促进稀疏，因为合法概率恒有 <span class="math-inline">\(\|p\|_1=1\)</span>。</p>
+<h2 id="4">4. 从约束优化到阈值算法：完整推导</h2>
+<h3 id="41-kkt">4.1 用 KKT 消去大部分未知量</h3>
+<p>附录 A.1、式 (37)–(40) 对等价的半平方目标写出拉格朗日函数。这里将原文函数参数的排版记号整理为</p>
+<div class="equation">\[\mathcal L(p,\mu,\tau)=\frac12\|p-z\|^2-\mu^\top p+\tau(\mathbf1^\top p-1).\]</div>
+<p>其中 <span class="math-inline">\(\mu_i\ge0\)</span> 对应 <span class="math-inline">\(p_i\ge0\)</span>，<span class="math-inline">\(\tau\in\mathbb R\)</span> 对应和为 1。驻点与互补松弛条件是</p>
+<div class="equation">\[p_i-z_i-\mu_i+\tau=0,\qquad
+\mu_i p_i=0,\qquad p_i\ge0,\quad\mu_i\ge0.\]</div>
+<p>若 <span class="math-inline">\(p_i&gt;0\)</span>，则 <span class="math-inline">\(\mu_i=0\)</span>，所以 <span class="math-inline">\(p_i=z_i-\tau\)</span>；若 <span class="math-inline">\(p_i=0\)</span>，则 <span class="math-inline">\(\mu_i=\tau-z_i\ge0\)</span>，所以 <span class="math-inline">\(z_i\le\tau\)</span>。合并即原文式 (3)：</p>
+<div class="equation">\[p_i=[z_i-\tau(z)]_+,\qquad [a]_+=\max(a,0).\]</div>
+<p>设支持集 <span class="math-inline">\(S(z)=\{i:p_i&gt;0\}\)</span>、<span class="math-inline">\(s=|S(z)|\)</span>，由和为 1 得到原文式 (4)：</p>
+<div class="equation">\[\tau(z)=\frac{\sum_{j\in S(z)}z_j-1}{s}.\]</div>
+<p>关键困难由“优化所有 <span class="math-inline">\(p_i\)</span>”转成“找出哪些坐标在支持集里”。注意 <span class="math-inline">\(\tau\)</span> 可能是负数；不能擅自把它限制为非负。</p>
+<h3 id="42">4.2 支持集怎样找到</h3>
+<p>将分数降序排列 <span class="math-inline">\(z_{(1)}\ge\cdots\ge z_{(K)}\)</span>，原文 Algorithm 1 使用</p>
+<div class="equation">\[k^*=\max\left\{k\in\{1,\ldots,K\}:
+1+kz_{(k)}&gt;\sum_{j=1}^{k}z_{(j)}\right\},\qquad
+\tau=\frac{\sum_{j=1}^{k^*}z_{(j)}-1}{k^*}.\]</div>
+<p>依次计算排序前缀和，检查最后一个候选是否满足 <span class="math-inline">\(z_{(k)}&gt;\tau_k\)</span>，找到最大的合法 <span class="math-inline">\(k\)</span>，然后对原顺序坐标做 <span class="math-inline">\([z_i-\tau]_+\)</span>。严格大于号表示边界零值不计入支持集。</p>
+<p>排序实现前向为 <span class="math-inline">\(O(K\log K)\)</span>，后续前缀和与截断为 <span class="math-inline">\(O(K)\)</span>。正文引用了基于选择/划分的线性时间单纯形投影方法，但不能把任意排序实现直接写成 <span class="math-inline">\(O(K)\)</span>。所谓“闭式表达”也不意味着完全免除支持集搜索。</p>
+<h3 id="43">4.3 手算一个例子</h3>
+<p>本报告采用 <span class="math-inline">\(z=(-2,0,0.5)\)</span>，排序后为 <span class="math-inline">\((0.5,0,-2)\)</span>。</p>
+<table>
+<thead>
+<tr>
+<th>候选 <span class="math-inline">\(k\)</span></th>
+<th style="text-align: right;">前缀和</th>
+<th style="text-align: right;"><span class="math-inline">\(1+kz_{(k)}\)</span></th>
+<th>是否满足严格不等式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td style="text-align: right;">0.5</td>
+<td style="text-align: right;">1.5</td>
+<td>是</td>
+</tr>
+<tr>
+<td>2</td>
+<td style="text-align: right;">0.5</td>
+<td style="text-align: right;">1</td>
+<td>是</td>
+</tr>
+<tr>
+<td>3</td>
+<td style="text-align: right;">−1.5</td>
+<td style="text-align: right;">−5</td>
+<td>否</td>
+</tr>
+</tbody>
+</table>
+<p>因此 <span class="math-inline">\(k^*=2\)</span>，<span class="math-inline">\(\tau=(0.5-1)/2=-0.25\)</span>，输出为</p>
+<div class="equation">\[\operatorname{sparsemax}(-2,0,0.5)=(0,0.25,0.75).\]</div>
+<p>同一输入 Softmax 约为 <span class="math-inline">\((0.0486,0.3592,0.5922)\)</span>。若用 ReLU 后归一化，会得到 <span class="math-inline">\((0,0,1)\)</span>，与投影不同；若所有输入都为负，ReLU 归一化甚至会遇到零分母，Sparsemax 依然有唯一合法输出。</p>
+<h3 id="44">4.4 基本性质与温度</h3>
+<p>原文命题 2 证明：两者都具有平移不变性、置换等变性、排序保持性和相同的零温极限。比如</p>
+<div class="equation">\[\operatorname{sparsemax}(z+c\mathbf1)=\operatorname{sparsemax}(z).\]</div>
+<p>因此减去最大分数是合法的数值稳定处理。但乘一个系数不是不变变换：<span class="math-inline">\(\operatorname{sparsemax}(tz)\)</span> 会改变稀疏程度。原文用它控制预测支持集，故不能说 Sparsemax 完全没有与阈值类似的可调参数。</p>
+<p>对于唯一最大坐标 <span class="math-inline">\(k\)</span>，当 <span class="math-inline">\(z_k\ge1+\max_{j\ne k}z_j\)</span> 时就能精确输出 one-hot；Softmax 对有限分数通常只能逼近。这是有限间隔达到稀疏决策的性质，不是一个固定 top-k 预算：每条样本可以选不同数量的对象。</p>
+<figure class="paper-figure"><a href="/assets/papers/sparsemax/figure1-mapping.png" rel="noopener" target="_blank"><img alt="原文 Figure 1：二维与三维的 softmax/sparsemax 映射" loading="lazy" src="/assets/papers/sparsemax/figure1-mapping.png"/></a><figcaption><p>原文 Figure 1，正式 PDF 第 3 页。二维是 sigmoid 与 hard sigmoid；三维显示 Sparsemax 的分段平面和饱和区域。该图为映射形状展示，不是分类准确率曲线。来源：Martins &amp; Astudillo，ICML 2016，版权归作者，学术评论引用。</p></figcaption></figure>
+<p>二分类 <span class="math-inline">\(z=(t,0)\)</span> 时，原文式 (6) 简化为</p>
+<div class="equation">\[\operatorname{sparsemax}_1(t,0)=
+\begin{cases}
+0,&amp;t\le-1,\\
+(t+1)/2,&amp;-1&lt;t&lt;1,\\
+1,&amp;t\ge1.
+\end{cases}\]</div>
+<p>它连续、分段线性，在 <span class="math-inline">\(t=\pm1\)</span> 有折点，不能笼统宣称变换处处可微。</p>
+<h2 id="5">5. 梯度：为什么可训练，又为什么可能出现零梯度</h2>
+<h3 id="51-jacobian">5.1 支持集内的 Jacobian</h3>
+<p>固定支持集、避开切换边界时，由阈值公式有 <span class="math-inline">\(\partial\tau/\partial z_j=1/s\)</span>（若 <span class="math-inline">\(j\in S\)</span>），否则为零。代入原文式 (11)–(12)：</p>
+<div class="equation">\[J_{ij}=\begin{cases}\delta_{ij}-1/s,&amp;i,j\in S,\\0,&amp;\text{其他情况},\end{cases}
+\qquad
+J=\operatorname{Diag}(m)-\frac{mm^\top}{s},\]</div>
+<p><span class="math-inline">\(m_i=\mathbf1\{i\in S\}\)</span>；此处用 <span class="math-inline">\(m\)</span> 避免和支持集大小 <span class="math-inline">\(s\)</span> 混淆。Softmax 则为 <span class="math-inline">\(\operatorname{Diag}(p)-pp^\top\)</span>。前者只依赖哪些坐标被选中，不依赖支持集内各概率的具体大小。</p>
+<p>实际反向不需要构造 <span class="math-inline">\(K\times K\)</span> 矩阵。给定上游向量 <span class="math-inline">\(v\)</span>，原文式 (14) 为</p>
+<div class="equation">\[(Jv)_i=m_i\left(v_i-\frac1s\sum_{j\in S}v_j\right).\]</div>
+<p>解释就是“把非支持位置的梯度置零，在支持集内减去梯度平均值”。对手算例子 <span class="math-inline">\(S=\{2,3\}\)</span>，有</p>
+<div class="equation">\[J=\begin{pmatrix}0&amp;0&amp;0\\0&amp;1/2&amp;-1/2\\0&amp;-1/2&amp;1/2\end{pmatrix}.\]</div>
+<p>无需对排序操作本身求一个全局光滑导数；支持集切换点可采用广义 Jacobian 的约定。变换的不可微边界与后面的损失处处可微，是两个不同事实。</p>
+<h3 id="52">5.2 需要认真对待的失败条件</h3>
+<p>若支持集只含一个元素，<span class="math-inline">\(J=0\)</span>。对注意力中间层，这意味着经该注意力打分路径回传的局部梯度会消失；未选中的位置在局部区域也不通过 <span class="math-inline">\(p\)</span> 直接得到梯度。错误选中某个词后，学习信号可能不足。</p>
+<p>这不是说某个位置一旦归零就永远不能恢复：其他样本、共享参数、其他网络路径和分数变化都可能改变支持集。但它确实要求控制打分尺度、温度和初始化，并监测过早 one-hot 化。</p>
+<p>反向的非零部分可在已保存支持集索引时用 <span class="math-inline">\(O(s)\)</span> 计算；在普通稠密张量实现里，写出一个长度 <span class="math-inline">\(K\)</span> 的梯度以及布尔掩码仍可能需要 <span class="math-inline">\(O(K)\)</span> 的访存。论文的算术稀疏性结论不能不加条件地变成 GPU 吞吐保证。</p>
+<h2 id="6-sparsemax-loss">6. Sparsemax Loss：仅替换概率映射为什么不够</h2>
+<h3 id="61">6.1 直接对零概率取对数会出问题</h3>
+<p>标准单标签交叉熵为 <span class="math-inline">\(-\log p_k\)</span>。Sparsemax 可能把真实类概率设为零，损失变成无穷。加 epsilon 虽可避免数值无穷，原文式 (18) 指出这一直接改造不再保留所需的凸性；在真实类位于零概率平坦区时，还可能遇到没有有效恢复信号的问题。</p>
+<p>作者选择从<strong>希望得到的梯度</strong>出发：与 Softmax 的 <span class="math-inline">\(p-e_k\)</span> 一样，希望</p>
+<div class="equation">\[\nabla_z L_{\mathrm{sp}}(z;k)=\operatorname{sparsemax}(z)-e_k.\]</div>
+<p>原文式 (20) 构造出</p>
+<div class="equation">\[L_{\mathrm{sp}}(z;k)=-z_k+
+\frac12\sum_{j\in S(z)}(z_j^2-\tau(z)^2)+\frac12.\]</div>
+<p>因为支持集内 <span class="math-inline">\(\partial\tau/\partial z_j=1/s\)</span>，对平方阈值项求导后得到 <span class="math-inline">\(z_j-\tau=p_j\)</span>，而真实标签项提供 <span class="math-inline">\(-e_k\)</span>。即使真实类当前不在支持集中，损失对它的直接梯度仍为 <span class="math-inline">\(-1\)</span>，梯度下降会提高其分数。这与“任意下游损失经过一个零 Jacobian 的 Sparsemax 中间层”明显不同。</p>
+<p>原文命题 3 给出：损失凸、非负、处处可微、平移不变；且</p>
+<div class="equation">\[L_{\mathrm{sp}}(z;k)=0
+\ \Longleftrightarrow\ \operatorname{sparsemax}(z)=e_k
+\ \Longleftrightarrow\ z_k\ge1+\max_{j\ne k}z_j.\]</div>
+<p>“损失处处可微”不意味着 Hessian 处处存在，也不意味着整个深度网络训练目标是凸函数。固定线性打分 <span class="math-inline">\(z=Wx+b\)</span> 时，式 (15) 的正则化经验风险才保留这里相应的凸性。</p>
+<h3 id="62">6.2 一个更容易理解的等价构造</h3>
+<p>本报告用凸共轭作补充推导：定义</p>
+<div class="equation">\[\Phi(z)=\max_{p\in\Delta}\left[z^\top p-\tfrac12\|p\|^2\right],
+\qquad L(z;q)=\Phi(z)-z^\top q+\tfrac12\|q\|^2.\]</div>
+<p>最优 <span class="math-inline">\(p\)</span> 唯一，故 <span class="math-inline">\(\nabla\Phi(z)=\operatorname{sparsemax}(z)\)</span>；于是 <span class="math-inline">\(\nabla L=p-q\)</span>。代入支持集阈值，正好得到原文损失。它解释了为什么一个有分段边界的概率变换，仍能作为一个处处可微凸函数的梯度。后来的 Fenchel–Young 视角可统一这类构造，但不是说这些后续命名在 2016 年正文中已经全部提出。</p>
+<h3 id="63-huber">6.3 为什么和 Huber 分类损失相连</h3>
+<p>二分类令真实类为 1，margin <span class="math-inline">\(t=z_1-z_2\)</span>。原文式 (23) 为</p>
+<div class="equation">\[L_{\mathrm{sp}}(t)=\begin{cases}
+-t,&amp;t\le-1,\\
+(t-1)^2/4,&amp;-1&lt;t&lt;1,\\
+0,&amp;t\ge1.
+\end{cases}\]</div>
+<p>错误很大时是线性惩罚，中间区域是二次惩罚，达到正确单位间隔后为零；接合处函数和一阶导数都连续。它是 modified Huber 的分类形式，与回归里直接惩罚残差的 Huber 不应混为一谈，也不同于错误越大梯度越大的平方 hinge。</p>
+<figure class="paper-figure"><a href="/assets/papers/sparsemax/figure2-loss.png" rel="noopener" target="_blank"><img alt="原文 Figure 2：Sparsemax 分类损失与其他二分类损失" loading="lazy" src="/assets/papers/sparsemax/figure2-loss.png"/></a><figcaption><p>原文 Figure 2，正式 PDF 第 5 页。横轴是 margin，不是 epoch；图中零损失区是间隔性质，不是测试集零错误率。绿色 hinge、红色 logistic 与蓝色 Sparsemax 的比较要同时关注曲线和梯度。版权归作者，学术评论引用。</p></figcaption></figure>
+<h3 id="64">6.4 软标签与多标签</h3>
+<p>原文将多标签集合 <span class="math-inline">\(Y\ne\varnothing\)</span> 转成概率目标 <span class="math-inline">\(q\in\Delta\)</span>；实验中对有效标签取均匀分布 <span class="math-inline">\(q_i=1/|Y|\)</span>。式 (26)–(27) 为</p>
+<div class="equation">\[L_{\mathrm{sp}}(z;q)=-q^\top z+
+\frac12\sum_{j\in S(z)}(z_j^2-\tau^2)+\frac12\|q\|^2,
+\qquad \nabla_zL=p-q.\]</div>
+<p>这里 <span class="math-inline">\(p\)</span> 表示标签之间的概率分配，和独立二元 Logistic 的每个标签边际概率不是同一种建模假设。独立 sigmoid 可允许多个标签同时接近 1，而 Sparsemax 的总质量始终为 1，标签之间存在竞争。</p>
+<p>部署时按原文选择 <span class="math-inline">\(\widehat Y=\{i:\operatorname{sparsemax}_i(tz)&gt;0\}\)</span>，还要在验证集上调尺度 <span class="math-inline">\(t\)</span>。虽然没有另设正概率阈值，<strong>仍然有控制支持集的超参数</strong>。正文叙述写 <span class="math-inline">\(t\ge1\)</span>，实际搜索网格包含 <span class="math-inline">\(0.5\)</span>；本报告按具体实验网格记录，不把文字范围改成未经核实的统一说法。</p>
+<h2 id="7">7. 注意力模型：原论文具体替换了哪里</h2>
+<figure class="paper-figure"><a href="/assets/papers/sparsemax/figure4-attention.png" rel="noopener" target="_blank"><img alt="原文 Figure 4：SNLI 的 GRU 注意力模型" loading="lazy" src="/assets/papers/sparsemax/figure4-attention.png"/></a><figcaption><p>原文 Figure 4，正式 PDF 第 7 页。前提和假设输入不同 GRU；绿色部分是注意力机制。不是 Transformer 多头自注意力结构。版权归作者，学术评论引用。</p></figcaption></figure>
+<p>前提有 <span class="math-inline">\(L\)</span> 个词，状态矩阵 <span class="math-inline">\(H=[h_1,\ldots,h_L]\in\mathbb R^{D\times L}\)</span>；假设最终状态为 <span class="math-inline">\(h_N\in\mathbb R^D\)</span>。原文式 (33)–(36) 的关键路径是</p>
+<div class="equation">\[z_t=v^\top\tanh(W_{pm}h_t+W_{hm}h_N+b_m),\qquad
+p=\rho(z),\qquad r=Hp,\]</div>
+<div class="equation">\[u=\tanh(W_{pu}r+W_{hu}h_N+b_u).\]</div>
+<p><span class="math-inline">\(W\)</span> 为匹配维度的可训练矩阵；<span class="math-inline">\(z\in\mathbb R^L\)</span>、<span class="math-inline">\(p\in\Delta^{L-1}\)</span>、<span class="math-inline">\(r,u\in\mathbb R^D\)</span>。<span class="math-inline">\(\rho\)</span> 分别取 Softmax 或 Sparsemax；LogisticAttention 则每个词独立 sigmoid，不保证权重和为 1。最终从 <span class="math-inline">\(u\)</span> 预测蕴含、矛盾、中立标签时，依然使用普通 Softmax 分类层。</p>
+<p>因此要分开两种实验：多标签线性分类器使用 <strong>Sparsemax Loss</strong>；SNLI 网络只是把<strong>中间注意力归一化</strong>换成 Sparsemax，并不是把所有网络输出都改成本文损失。</p>
+<p>Sparsemax 使 <span class="math-inline">\(r=\sum_{t\in S}p_th_t\)</span> 仅依赖被选状态；但此前构造所有 GRU 状态、算所有分数的成本依然存在。要获得系统加速，必须有支持稀疏聚合的实现，不能仅因为公式里的求和变短就推断整体延迟按覆盖率同比下降。</p>
+<h2 id="8">8. 实验设置、原图和真实对比</h2>
+<h3 id="81">8.1 合成数据：在稀疏比例估计上有较直接的收益</h3>
+<p>每个训练集 1,200 样本、测试集 1,000 样本；模拟带多个主题的文档。标签数 <span class="math-inline">\(K\in\{10,50\}\)</span>，词表大小等于 <span class="math-inline">\(K\)</span>；有效标签数由截断/拒绝采样的 Poisson 机制生成，文档长度也是 Poisson；平均文档长度 200–2,000。主题比例分均匀混合与 flat Dirichlet 随机混合两种。正文未明确给出所有 Poisson 参数及完整随机种子协议，复现时需要核实，不能自行填上后称为严格重现。</p>
+<p>用线性打分模型分别最小化 soft-label Logistic/Softmax 损失与 Sparsemax Loss。正则化 <span class="math-inline">\(\lambda\in\{10^j:j=-9,\ldots,0\}\)</span>，5 折交叉验证。注意这里的“logistic estimator”是标签分布估计，不等同下一节独立二元标签基线。</p>
+<p>评价为原文口径的平方误差 <span class="math-inline">\(\|q-p\|_2^2\)</span> 的样本平均，以及 Jensen–Shannon divergence：</p>
+<div class="equation">\[\mathrm{JS}(q,p)=\tfrac12\mathrm{KL}(q\|m)+\tfrac12\mathrm{KL}(p\|m),\qquad m=(p+q)/2.\]</div>
+<p>作者称第一个指标为 MSE，但其定义没有额外除以类别数 <span class="math-inline">\(K\)</span>。两者都越低越好；普通 <span class="math-inline">\(\mathrm{KL}(q\|p)\)</span> 遇到 <span class="math-inline">\(q_i&gt;0,p_i=0\)</span> 会为正无穷，因此不适合作为这里的通用比较指标。正文脚注对无穷符号的文字与标准定义有出入，本报告按 KL 的数学定义说明方向。</p>
+<figure class="paper-figure"><a href="/assets/papers/sparsemax/figure3-simulation.png" rel="noopener" target="_blank"><img alt="原文 Figure 3：文档长度与比例估计误差" loading="lazy" src="/assets/papers/sparsemax/figure3-simulation.png"/></a><figcaption><p>原文 Figure 3，正式 PDF 第 6 页。四个子图保留完整坐标、误差条和图例：上排均匀混合，下排随机混合；左 <span class="math-inline">\(K=10\)</span>，右 <span class="math-inline">\(K=50\)</span>。红色对应 Softmax，蓝色对应 Sparsemax；实线与虚线区分 JSD/MSE。版权归作者，学术评论引用。</p></figcaption></figure>
+<p>读图结论：长度约 200–400 时两方法较接近；信号增强后，蓝色多数低于红色，作者解释为更容易找对稀疏支持集。图形仍有波动，不是每个子图随长度严格单调。正文没有表列每个点的精确值，也没有清晰给出误差条的全部统计协议；本报告不从像素猜出所谓“精确提升百分比”，更不把它当作真实语料性能。</p>
+<h3 id="82-micro-macro">8.2 多标签基准：必须同时看 micro 和 macro</h3>
+<table>
+<thead>
+<tr>
+<th>数据集</th>
+<th>模态</th>
+<th style="text-align: right;">标签数</th>
+<th style="text-align: right;">训练数</th>
+<th style="text-align: right;">测试数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Scene</td>
+<td>图像特征</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">1,211</td>
+<td style="text-align: right;">1,196</td>
+</tr>
+<tr>
+<td>Emotions</td>
+<td>音乐特征</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">393</td>
+<td style="text-align: right;">202</td>
+</tr>
+<tr>
+<td>Birds</td>
+<td>音频特征</td>
+<td style="text-align: right;">19</td>
+<td style="text-align: right;">323</td>
+<td style="text-align: right;">322</td>
+</tr>
+<tr>
+<td>CAL500</td>
+<td>音乐特征</td>
+<td style="text-align: right;">174</td>
+<td style="text-align: right;">400</td>
+<td style="text-align: right;">100</td>
+</tr>
+<tr>
+<td>Reuters RCV1 v2</td>
+<td>文本</td>
+<td style="text-align: right;">103</td>
+<td style="text-align: right;">23,149</td>
+<td style="text-align: right;">781,265</td>
+</tr>
+</tbody>
+</table>
+<p>以上为原文表 1。全部删除无标签样本；除 Reuters 外做特征零均值、单位方差归一化。比较：独立二元 Logistic+验证阈值、Softmax 的均匀软标签损失+阈值，以及 Sparsemax Loss+验证尺度。三者均用 L-BFGS、最多 100 epochs；小数据集 5 折，Reuters 用留出验证集。</p>
+<p>正式版第 7 页的正则化搜索为 <span class="math-inline">\(\lambda\in\{10^j:j=-8,\ldots,2\}\)</span>；独立 Logistic 阈值 <span class="math-inline">\(\delta\in\{0.05n:n=1,\ldots,10\}\)</span>；Softmax 阈值 <span class="math-inline">\(p_0\in\{n/K:n=1,\ldots,10\}\)</span>；Sparsemax 尺度 <span class="math-inline">\(t\in\{0.5n:n=1,\ldots,10\}\)</span>。这与某些早期页面摘录范围不同，应以所读正式版为准。</p>
+<p>Micro-F1 先汇总所有标签 TP/FP/FN，再计算 <span class="math-inline">\(2TP/(2TP+FP+FN)\)</span>；Macro-F1 则先逐标签算 F1，再等权平均。Macro 更容易暴露低频类别问题；不能只挑有利指标。</p>
+<figure class="paper-figure"><a href="/assets/papers/sparsemax/table2-multilabel.png" rel="noopener" target="_blank"><img alt="原文 Table 2：五个多标签基准的 micro/macro F1" loading="lazy" src="/assets/papers/sparsemax/table2-multilabel.png"/></a><figcaption><p>原文 Table 2，正式 PDF 第 6 页。每项按 micro / macro 给出，越高越好。版权归作者，学术评论引用。</p></figcaption></figure>
+<table>
+<thead>
+<tr>
+<th>数据集</th>
+<th style="text-align: right;">Logistic micro / macro</th>
+<th style="text-align: right;">Softmax micro / macro</th>
+<th style="text-align: right;">Sparsemax micro / macro</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Scene</td>
+<td style="text-align: right;">70.96 / 72.95</td>
+<td style="text-align: right;">74.01 / 75.03</td>
+<td style="text-align: right;">73.45 / 74.57</td>
+</tr>
+<tr>
+<td>Emotions</td>
+<td style="text-align: right;">66.75 / 68.56</td>
+<td style="text-align: right;">67.34 / 67.51</td>
+<td style="text-align: right;">66.38 / 66.07</td>
+</tr>
+<tr>
+<td>Birds</td>
+<td style="text-align: right;">45.78 / 33.77</td>
+<td style="text-align: right;">48.67 / 37.06</td>
+<td style="text-align: right;">49.44 / 39.13</td>
+</tr>
+<tr>
+<td>CAL500</td>
+<td style="text-align: right;">48.88 / 24.49</td>
+<td style="text-align: right;">47.46 / 23.51</td>
+<td style="text-align: right;">48.47 / 26.20</td>
+</tr>
+<tr>
+<td>Reuters</td>
+<td style="text-align: right;">81.19 / 60.02</td>
+<td style="text-align: right;">79.47 / 56.30</td>
+<td style="text-align: right;">80.00 / 61.27</td>
+</tr>
+</tbody>
+</table>
+<p>具体判断：Birds 两项领先；CAL500 与 Reuters 只在 macro 上最优，micro 仍输给独立 Logistic；Scene 两项输给 Softmax，Emotions 两项都不是最优。Birds 的 macro 相对 Softmax 高 2.07 个百分点，Reuters 的 macro 高 4.97 个百分点；但 Reuters 的 micro 相对 Logistic 低 1.19 个百分点。这些是本报告差值计算，不是额外实验。</p>
+<p>十个指标中获胜 4 次不等于“四个数据集胜出”，也不能把不同任务指标直接算成一个通用精度提升。表中没有多随机种子置信区间或显著性检验，较小差值应谨慎解释。</p>
+<h3 id="83-snli">8.3 SNLI：精度接近，选择更紧凑</h3>
+<p>使用 SNLI 1.0、约 570,000 对英文句子，沿用官方 train/dev/test 划分；前提与假设分别进入 GRU。300 维 GloVe-840B 词向量冻结，再线性投影到 <span class="math-inline">\(D\)</span> 维。正文未把全部隐藏维度、batch、训练停止规则和随机种子交代完整，本报告不把引用模型里的设定自动当作此实现已确认值。</p>
+<p>优化器 Adam，学习率 <span class="math-inline">\(3\times10^{-4}\)</span>，<span class="math-inline">\((\beta_1,\beta_2)=(0.9,0.999)\)</span>，<span class="math-inline">\(\epsilon=10^{-8}\)</span>；输入输出 dropout 0.1；L2 系数从 <span class="math-inline">\(\{0,10^{-4},3\times10^{-4},10^{-3}\}\)</span> 选择。</p>
+<figure class="paper-figure"><a href="/assets/papers/sparsemax/table3-snli.png" rel="noopener" target="_blank"><img alt="原文 Table 3：SNLI 开发集和测试集准确率" loading="lazy" src="/assets/papers/sparsemax/table3-snli.png"/></a><figcaption><p>原文 Table 3，正式 PDF 第 8 页。版权归作者，学术评论引用。</p></figcaption></figure>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th style="text-align: right;">Dev accuracy</th>
+<th style="text-align: right;">Test accuracy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>NoAttention</td>
+<td style="text-align: right;">81.84</td>
+<td style="text-align: right;">80.99</td>
+</tr>
+<tr>
+<td>LogisticAttention</td>
+<td style="text-align: right;">82.11</td>
+<td style="text-align: right;">80.84</td>
+</tr>
+<tr>
+<td>SoftAttention</td>
+<td style="text-align: right;">82.86</td>
+<td style="text-align: right;">82.08</td>
+</tr>
+<tr>
+<td>SparseAttention</td>
+<td style="text-align: right;">82.52</td>
+<td style="text-align: right;">82.20</td>
+</tr>
+</tbody>
+</table>
+<p>本报告计算：Sparse 对 Soft 的 test 高 0.12 个百分点，dev 低 0.34 个百分点；Sparse 对 NoAttention 的 test 高 1.21 个百分点。原文脚注同时承认 Rocktäschel 等原实现报告 82.3%，其更复杂的逐词注意力系统为 83.5%；本文并没有在所有模型间取得最高 SNLI 准确率。</p>
+<figure class="paper-figure"><a href="/assets/papers/sparsemax/table4-selected-words.png" rel="noopener" target="_blank"><img alt="原文 Table 4：非零注意力词的原始示例" loading="lazy" src="/assets/papers/sparsemax/table4-selected-words.png"/></a><figcaption><p>原文 Table 4，正式 PDF 第 8 页。粗体是非零注意力词，四例都预测正确；示例来源由作者注明为 Rocktäschel 等。保留完整前提、假设与标签，版权归作者，学术评论引用。</p></figcaption></figure>
+<p>比如“骑骆驼”对应假设“骑动物”，选中的词确实更容易直观看懂；但这四个例子是挑选展示，不是全部样本分布，也不是因果忠实度测试。开发集只选择 24.6% 前提词是更广泛的稀疏性统计；换算为 75.4% 未选中是本报告的补数计算，不能叫“75.4% 加速”或“75.4% 精度提升”。</p>
+<h2 id="9">9. 实现检查与本报告的小规模验证</h2>
+<p>没有在正式论文中找到可直接对应全部 2016 实验配置的原始仓库链接。本报告另核对作者研究方向延续的 <a href="https://github.com/deep-spin/entmax">deep-spin/entmax</a>，它是<strong>后续实现</strong>，不是冒称为当年原实验代码。检查快照为 <code>c2bec6d5e7d649cba7766c2172d89123ec2a6d70</code>，日期 2026-12-02；代码文件标注 MIT 许可。</p>
+<ul>
+<li><code>entmax/activations.py</code>：先减最大值，降序排序或选择 top-k 候选，累加、求支持集、算阈值，最后 clamp。</li>
+<li>部分排序中的 <span class="math-inline">\(k\)</span> 是搜索候选预算；若实际支持集尚未被包住，会按 <span class="math-inline">\(2k\)</span> 扩大重算。它不是强制输出恰好 <span class="math-inline">\(k\)</span> 个非零，也不能保证任意猜测的小 <span class="math-inline">\(k\)</span> 一次即足够。</li>
+<li>自定义 backward 对零输出位置置零，在非零位置减梯度均值，与式 (14) 一致。</li>
+<li><code>entmax/losses.py</code> 的 SparsemaxLoss 显式保存并使用 <span class="math-inline">\(p-e_k\)</span> 回传。这也印证了“激活梯度可能为零”和“配套分类损失仍有恢复梯度”不能混淆。</li>
+<li>当前包同时实现 entmax、其他稀疏映射，不能把库里后来增加的所有功能算成 2016 年论文的贡献。</li>
+</ul>
+<p>本报告独立编写了 NumPy 参考实现，执行 200 个 7 维随机向量的检查：非负与和为 1、平移不变性、损失非负、Jacobian 中心差分、损失梯度中心差分，以及手算例子与单元素支持集。随机种子 20261202，差分步长 <span class="math-inline">\(10^{-6}\)</span>；最大绝对误差约 <strong><span class="math-inline">\(5.69\times10^{-10}\)</span></strong>。</p>
+<p>这仅验证公式与参考代码的一致性，没有验证 PyTorch 后续库所有路径，也没有复现 SNLI/F1、统计显著性或 GPU 性能。浮点边界应单独测试，不能在支持集恰好切换时期待普通中心差分给出同一个经典导数。</p>
+<h2 id="10">10. 创新、局限与今天如何看待这篇论文</h2>
+<h3 id="101">10.1 我认为真正的贡献</h3>
+<p>单纯形投影算法本身已有更早工作，Sparsemax 的创新不能表述成“第一次发现如何投影”。论文把它系统化为概率映射，推导可训练的 Jacobian，并构造与映射配套、可处理真实类零概率的凸损失，再验证分类和注意力两个用途。这种“映射—梯度—损失”的完整设计比单独截断小概率更重要。</p>
+<p>它将可导的软注意力和离散选择之间留出一条中间路线：支持集是数据依赖的、概率连续变化，但可以落到严格零。其意义也包括可解释性展示，而非只能用平均准确率涨了多少评价。</p>
+<h3 id="102">10.2 不应过度外推的地方</h3>
+<table>
+<thead>
+<tr>
+<th>限制</th>
+<th>具体后果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>注意力支持集边界不可微，单点支持 Jacobian 为零</td>
+<td>应监测饱和和训练稳定性；不能笼统称“处处可微注意力”</td>
+</tr>
+<tr>
+<td>输出稀疏不等于参数稀疏</td>
+<td>没有自动删除 GRU/Transformer 权重，也没有直接压缩 KV cache</td>
+</tr>
+<tr>
+<td>打分与排序仍有成本</td>
+<td>在 GPU 上可能比高度融合的 Softmax 更慢；正文没有现代设备吞吐基准</td>
+</tr>
+<tr>
+<td>输出分布归一化为 1</td>
+<td>不能不经评估取代所有独立多标签 sigmoid 边际模型</td>
+</tr>
+<tr>
+<td>对分数尺度敏感</td>
+<td>稀疏率需要验证，不是完全免超参数的 top-k 替代</td>
+</tr>
+<tr>
+<td>稀疏注意力只是信息展示</td>
+<td>不保证因果忠实度、校准、鲁棒性或公平性</td>
+</tr>
+<tr>
+<td>原实验规模与架构限制</td>
+<td>不能从 GRU/SNLI 直接推出大模型预训练与长文本表现</td>
+</tr>
+<tr>
+<td>配套损失不是负对数似然</td>
+<td>零损失和精确概率是不同概念，不能直接沿用 likelihood/perplexity 解读</td>
+</tr>
+</tbody>
+</table>
+<p>从今天的视角，可将它视为稀疏概率建模的一篇基础论文。后续 <span class="math-inline">\(\alpha\)</span>-entmax 提供 Softmax 与 Sparsemax 之间的更广泛家族，Sparsemax 对应 <span class="math-inline">\(\alpha=2\)</span>；这属于后续研究，不是原论文对现代 Transformer 的完整答案。若要在大模型采用，应把 Sparsemax、entmax、Softmax 和实际稀疏内核放在相同预算下重新比较。</p>
+<h2 id="11">11. 可执行的复现与后续实验建议</h2>
+<p>以下是本报告提出的研究计划，未声称已经执行。</p>
+<ol>
+<li><strong>先验证算法而非只看分类分数。</strong> 覆盖同分、全负值、单点支持、阈值等号、超大共同偏移与 masking；前向验证投影和 KKT，非边界点验证 Jacobian。全部候选被 mask 时须先定义语义，不能让全 <span class="math-inline">\(-\infty\)</span> 产生 NaN 后再补救。</li>
+<li><strong>拆开损失与注意力两个用途。</strong> 分类头对比原文配套损失、Softmax CE 与 sigmoid BCE；中间注意力保持最终分类损失一致。记录真实类不在支持集时的恢复过程，避免混淆两种梯度机制。</li>
+<li><strong>控制尺度和支持集。</strong> 在相同模型上扫描 <span class="math-inline">\(t\)</span>，报告平均、分位数支持集大小与 singleton 比例，同时给 accuracy/F1、校准误差和训练曲线。不要只挑一个高稀疏率图片。</li>
+<li><strong>重新做系统成本比较。</strong> 对相同设备、dtype、batch 和候选长度，分别测打分、排序/选择、概率映射、稀疏聚合、完整前后向时间和峰值显存。给出 dense 与真正 sparse 实现，避免以理论非零数代替实测吞吐。</li>
+<li><strong>检验解释是否忠实。</strong> 对高权重词、低权重词和随机词做删除/替换干预，统计输出变化；与同稀疏率 top-k、熵正则等控制组比较，并分短句、长句、否定和多跳样本。</li>
+<li><strong>补足可靠性。</strong> 固定数据划分、随机种子、停止条件和超参数搜索预算，至少多个独立训练种子；SNLI 的 0.12 点差值尤其需要置信区间或配对检验。对多标签同时报告 micro/macro、预测标签数、空预测率与每类表现。</li>
+</ol>
+<p>对用户关注的通信模型，也可把路径/角度候选的权重映射作为探索方向，但这是本报告的迁移建议：应验证弱路径是否被误删、真实路径数变化和低 SNR 时的支持稳定性，不能将文本实验当作通感结果。</p>
+<h2 id="_1">参考资料与图表出处</h2>
+<ol>
+<li>Martins, A. F. T.; Astudillo, R. F. (2016). <a href="https://proceedings.mlr.press/v48/martins16.html">From Softmax to Sparsemax</a>. ICML 2016，PMLR 48:1614–1623；<a href="https://proceedings.mlr.press/v48/martins16.pdf">正式正文</a>、<a href="https://proceedings.mlr.press/v48/martins16-supp.pdf">补充证明</a>。本报告原公式编号均按正式版。</li>
+<li><a href="https://andre-martins.github.io/">Martins 本人主页</a>；<a href="https://ramon-astudillo.github.io/">Astudillo 本人主页</a>。当前团队方向与职务核验日 2026-12-02，历史署名以论文首页为准。</li>
+<li><a href="https://github.com/deep-spin/entmax/tree/c2bec6d5e7d649cba7766c2172d89123ec2a6d70">deep-spin/entmax</a>：后续研究实现；参考 <code>activations.py</code>、<code>losses.py</code>，非完整原实验复现。</li>
+<li><a href="https://aclanthology.org/P19-1146/">Sparse Sequence-to-Sequence Models，ACL 2019</a>：后续 entmax 方向；其结果没有混入本报告原论文的实验表。</li>
+<li>原始 Figure 1/2/3/4 分别取自正文 PDF 第 3/5/6/7 页，Table 2/3/4 分别取自第 6/8/8 页。保留坐标、图例、所有比较项和原图注；仅裁除无关正文并提高渲染分辨率。论文版权归 2016 年作者，图表在此用于有出处的学术评论，不将公开访问误称为已核实的任意再许可。</li>
+</ol>
+<p>报告中的 KKT 分步说明、统一正则化/凸共轭视角、手算例子、差值计算、数值核验与研究建议均明确区分于作者原始实验。</p></main><footer class="wrap"><a class="brand" href="../../../../index.html">Lighting Future</a><span>保持好奇。持续记录。</span><a href="https://github.com/lucky-xing/">GitHub ↗</a></footer><script defer="" src="../../../../theme-motion.js"></script></body></html>

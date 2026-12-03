@@ -137,3 +137,18 @@
 - 2026-11-25：盘前补刊，三股条件观察，零主动交易。https://lucky-xing.github.io/finance/daily/2026-11-25.html
 
 - 2026-11-26：盘前补刊，三股条件观察，零主动交易。https://lucky-xing.github.io/finance/daily/2026-11-26.html
+
+- 2026-11-27：盘前补刊，三股条件观察，零主动交易。https://lucky-xing.github.io/finance/daily/2026-11-27.html
+
+
+- 2026-11-28：盘前补刊，三股条件观察，零主动交易。https://lucky-xing.github.io/finance/daily/2026-11-28.html
+
+- 2026-11-29：周报与下周展望，三股连续第2期观察，零主动交易。https://lucky-xing.github.io/finance/daily/2026-11-29.html
+
+- 2026-11-30：周一日报新增股指期货子节，三股连续第3期观察，零主动交易。https://lucky-xing.github.io/finance/daily/2026-11-30.html
+
+- 2026-12-01：盘前补刊，三股条件观察，零主动交易。https://lucky-xing.github.io/finance/daily/2026-12-01.html
+
+- 2026-12-02：内外分化，零买单谨慎版，缺口明确；https://lucky-xing.github.io/finance/daily/2026-12-02.html
+
+- 2026-12-03：保留07:42截止的补刊，零主动仓位，https://lucky-xing.github.io/finance/daily/2026-12-03.html
