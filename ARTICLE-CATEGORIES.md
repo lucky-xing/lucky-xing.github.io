@@ -38,3 +38,5 @@
 - AI：从 AdamW 换到 Lion 或 Muon，能省下什么？ — posts/2026/11/27/adamw-lion-muon.html
 
 - AI / 模型结构洞察分析：GSQ：用可微离散搜索提升低比特标量量化精度 — posts/2026/11/27/gsq.html
+
+- AI / 模型结构洞察分析：From Softmax to Sparsemax：投影、梯度与损失函数 — posts/2026/12/02/sparsemax.html
