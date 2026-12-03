@@ -1,0 +1,33 @@
+{
+  "researchDate": "2026-12-03",
+  "priceDate": "2026-12-02",
+  "sources": {
+    "SEMI材料市场2025实绩": "https://www.semi.org/en/semi-press-release/global-semiconductor-materials-market-revenue-reaches-record-73.2-billion-dollars-in-2025-semi-reports",
+    "SEMI硅片2025实绩": "https://www.semi.org/en/semi-press-release/semi-reports-2025-annual-worldwide-silicon-wafer-shipments-and-revenue-results",
+    "SEMI三季度2026硅片出货": "https://www.prnewswire.com/news-releases/worldwide-silicon-wafer-shipments-increase-13-4-year-on-year-in-q3-2026--semi-reports-302928859.html",
+    "安集2026三季报": "https://dataclouds.cninfo.com.cn/shgonggao/hsomarket/2026/20261030/54f8099534b444c4b29a9c6e5b1d97c9.PDF",
+    "安集2025年报": "https://static.cninfo.com.cn/finalpage/2026-04-16/1225108553.PDF",
+    "安集2026半年报": "https://static.cninfo.com.cn/finalpage/2026-08-27/1225513853.PDF",
+    "鼎龙2026三季报": "https://static.cninfo.com.cn/finalpage/2026-10-28/1225627876.PDF",
+    "鼎龙2026十月调研记录": "https://static.cninfo.com.cn/finalpage/2026-10-28/1225635890.PDF",
+    "雅克2026三季报": "https://static.cninfo.com.cn/finalpage/2026-10-28/1225628305.PDF",
+    "江丰2026三季报": "https://disc.static.szse.cn/download/disc/disk03/finalpage/2026-10-29/c789ea2b-cd89-4935-b2da-ef1696a94681.PDF",
+    "沪硅2026三季报": "https://static.cninfo.com.cn/finalpage/2026-10-31/1225648934.PDF",
+    "南大2026三季报": "https://static.cninfo.com.cn/finalpage/2026-10-28/1225628538.PDF",
+    "Entegris三季度业绩": "https://investor.entegris.com/news/news-details/2026/Entegris-Reports-Results-for-Third-Quarter-of-2026/default.aspx",
+    "SUMCO三季度业绩": "https://tdnet-pdf.kabutan.jp/20261111/140120261109570121.pdf",
+    "TOK官方IR": "https://www.tok.co.jp/eng/ir",
+    "中证931743指数说明": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/931743factsheet.pdf",
+    "国泰159516三季报": "https://static.cninfo.com.cn/finalpage/2026-10-27/1225623986.PDF",
+    "华夏562590三季报": "https://dataclouds.cninfo.com.cn/sjother2/fund/2026/20261026/08dc87a50f7c55aa882bf67de0f5d6e0.pdf",
+    "华夏588170三季报": "https://www.chinaamc.com/front/front/file/preview/b61855a4d43f654a94a5ea99d49642d7/华夏上证科创板半导体材料设备主题交易型开放式指数证券投资基金2026年第3季度报告.pdf",
+    "华夏588170官方费用": "https://www.chinaamc.com/fund_en/588170/jijinfeilv.shtml",
+    "931743历史估值": "https://www.etf.run/index/CSI/931743",
+    "950125历史估值": "https://www.etf.run/index/CSI/950125",
+    "新浪财务聚合接口示例": "https://quotes.sina.cn/cn/api/jsonp_v2.php/var%20data=/CompanyFinanceService.getFinanceReport2022?paperCode=sh688019&source=gjzb&type=0&page=1&num=60",
+    "腾讯未复权月线接口示例": "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sh688019,month,2015-01-01,2026-12-02,200,"
+  },
+  "method": "TTM=2025FY+2026Q1-Q3−2025Q1-Q3. Price 2026-12-02 unadjusted; share capital 2026-09-30 proxy. Monthly history uses latest statements published strictly before quote day; quarterly share count is a proxy. Restatements and corporate-action gaps remain. Fixed current survivors; not investable historical index. CFO-capex is cash-surplus proxy, not FCFE/FCFF. Percentile=count(values <= current)/valid N; exclude nonpositive earnings from PE with counts disclosed; retain negative cash flow. Index vendor equal-weight series kept separate.",
+  "collection": "Sina quarterly financials with publish dates; Tencent raw monthly/daily quotes; ETF.run vendor index series; Stock Analysis financial inputs normalized to Dec 2 closes; official Q3 ETF top10 holdings.",
+  "limitations": "No full ETF holdings, not a whole-sector basket, no complete 5/10y index valuation, no domestic/overseas relative ratio history."
+}
