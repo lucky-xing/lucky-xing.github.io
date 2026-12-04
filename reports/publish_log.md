@@ -154,3 +154,5 @@
 - 2026-12-03：保留07:42截止的补刊，零主动仓位，https://lucky-xing.github.io/finance/daily/2026-12-03.html
 
 - 2026-12-04：公司名称展示，量价重筛，零主动交易；https://lucky-xing.github.io/finance/daily/2026-12-04.html
+
+- 2026-12-05：周六休市，零主动交易，https://lucky-xing.github.io/finance/daily/2026-12-05.html
