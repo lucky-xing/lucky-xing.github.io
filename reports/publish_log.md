@@ -156,3 +156,5 @@
 - 2026-12-04：公司名称展示，量价重筛，零主动交易；https://lucky-xing.github.io/finance/daily/2026-12-04.html
 
 - 2026-12-05：周六休市，零主动交易，https://lucky-xing.github.io/finance/daily/2026-12-05.html
+
+- 2026-12-06：周报与下周展望，https://lucky-xing.github.io/finance/daily/2026-12-06.html
