@@ -158,3 +158,5 @@
 - 2026-12-05：周六休市，零主动交易，https://lucky-xing.github.io/finance/daily/2026-12-05.html
 
 - 2026-12-06：周报与下周展望，https://lucky-xing.github.io/finance/daily/2026-12-06.html
+
+- 2026-12-07：周一盘前，零主动买单，https://lucky-xing.github.io/finance/daily/2026-12-07.html
