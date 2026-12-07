@@ -160,3 +160,5 @@
 - 2026-12-06：周报与下周展望，https://lucky-xing.github.io/finance/daily/2026-12-06.html
 
 - 2026-12-07：周一盘前，零主动买单，https://lucky-xing.github.io/finance/daily/2026-12-07.html
+
+- 2026-12-08：完整量价重筛，零主动买单，https://lucky-xing.github.io/finance/daily/2026-12-08.html
