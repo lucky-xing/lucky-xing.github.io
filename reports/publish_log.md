@@ -162,3 +162,5 @@
 - 2026-12-07：周一盘前，零主动买单，https://lucky-xing.github.io/finance/daily/2026-12-07.html
 
 - 2026-12-08：完整量价重筛，零主动买单，https://lucky-xing.github.io/finance/daily/2026-12-08.html
+
+- 2026-12-09：科技反弹与议息待决，https://lucky-xing.github.io/finance/daily/2026-12-09.html
