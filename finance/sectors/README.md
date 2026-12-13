@@ -1,5 +1,7 @@
 # 行业和板块分析
 
+- [AI 安全与网络安全｜谁在付费，谁能留下现金？](ai-cybersecurity-2026-12.html) — 2026-12-14，估值、历史分位与 ETF 持仓
+
 - [半导体材料板块：细分、估值与投资策略](semiconductor-materials-2026-12.html) — 2026-12-03，12家A股实算、历史分位、6家海外参照与ETF暴露比较
 
 - [国产半导体产业链深度研究](china-semiconductor-2026-11.html) — 2026-11-30，附[图文与下载包](xiaohongshu/china-semiconductor-20261130/index.html)
